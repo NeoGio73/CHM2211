@@ -201,9 +201,9 @@
       <div class="prose">
         <p>You are given an unknown organic compound and its molecular formula. The code at the top of the lab page decides which compound it is, so your classmates' unknowns are different from yours. In the virtual room you will:</p>
         <ul>
-          <li>make up an NMR sample in CDCl₃, put it into the magnet, lock, shim and record <b>¹H, ¹³C and DEPT-135</b> spectra, then process them yourself;</li>
-          <li>record an <b>IR</b> spectrum of the pure compound on an ATR crystal;</li>
-          <li>inject a solution into a <b>GC-MS</b> and read the mass spectrum of your compound's peak;</li>
+          <li>make up an NMR sample in CDCl₃, filter it into the tube, put it into the magnet, then lock, tune, shim and record <b>¹H, ¹³C and DEPT-135</b> spectra, following the same routine as a real Bruker spectrometer, and process them yourself;</li>
+          <li>record an <b>IR</b> spectrum of the pure compound on a diamond ATR crystal, wiped clean first;</li>
+          <li>make up a GC vial, check that the <b>GC-MS</b> is ready, set its method, inject by hand, and read the mass spectrum of your compound's peak;</li>
           <li>enter what you read into tables, which the page checks as you go;</li>
           <li>draw the one structure that fits everything, name it, and explain how each spectrum supports it. <b>The structure is not checked by the page</b>: your instructor marks it.</li>
         </ul>
@@ -243,10 +243,13 @@
           <thead><tr><th>Step</th><th>Why it matters</th></tr></thead>
           <tbody>
             <tr><td>Dissolve in CDCl₃</td><td>Deuterium gives no ¹H signal, so the solvent does not bury your compound. Only the trace of CHCl₃ left in it shows, at 7.26 ppm (¹H); its carbon gives a small triplet at 77.16 ppm (¹³C). Water in the solvent shows near 1.56 ppm.</td></tr>
+            <tr><td>Filter it into the tube through a plug of tissue</td><td>Dust and fibres in the tube make the field uneven round each speck. No amount of shimming takes that away: the lines stay broad and the lock level stays low. A small plug of lens tissue in the pipet holds them back.</td></tr>
             <tr><td>Fill the tube to about 4 cm and set the depth</td><td>The coil that sends and picks up the signal sees only the middle of the sample. The liquid must cover it, with its middle at the coil's middle, or the field is uneven and every line broadens.</td></tr>
             <tr><td>Lock</td><td>The spectrometer watches the solvent's deuterium signal and corrects the field so it never drifts. Without a lock, lines smear while scans are added up.</td></tr>
-            <tr><td>Shim</td><td>Small extra coils make the field the same all through the sample. The more even the field, the narrower and taller the lines, and the higher the lock level: that is how you know when you are done.</td></tr>
-            <tr><td>Scans and receiver gain</td><td>Each scan is one pulse and one recording, the FID. Adding scans makes the signal grow faster than the noise: four times the scans gives a spectrum twice as clean. ¹³C needs hundreds of scans, since only about 1 carbon in 100 is ¹³C. Too high a gain clips the FID and ruins the spectrum.</td></tr>
+            <tr><td>Tune and match the probe</td><td>The probe's coil is a tuned circuit, and every sample changes it a little. Tuned and matched to your sample, it takes in all of the radio signal; skipped, the spectrum is weaker: about a third less signal for ¹H, and ¹³C would need twice the scans for the same noise.</td></tr>
+            <tr><td>Shim</td><td>Small extra coils make the field the same all through the sample. The more even the field, the narrower and taller the lines, and the higher the lock level: that is how you know when you are done. An automatic routine (TopShim) sets the Z shims; the rest you turn by hand.</td></tr>
+            <tr><td>Load the pulse settings (Prosol)</td><td>Each probe has its own pulse lengths and power levels, measured when it was installed. Loading them makes every pulse tip the spins by the right angle; the spectrometer will not record until they are loaded.</td></tr>
+            <tr><td>Scans and receiver gain</td><td>Each scan is one pulse and one recording, the FID. Adding scans makes the signal grow faster than the noise: four times the scans gives a spectrum twice as clean. ¹³C needs a hundred scans or more (128 is the usual start), since only about 1 carbon in 100 is ¹³C. Too high a gain clips the FID and ruins the spectrum. A few dummy scans run first and are not kept: they bring the spins to a steady state.</td></tr>
             <tr><td>Fourier transform</td><td>Turns the FID, all the frequencies sounding together, into a spectrum of peaks.</td></tr>
             <tr><td>Phase and baseline</td><td>Every peak must stand upright and symmetric on a flat baseline, or its position and its integral are wrong.</td></tr>
             <tr><td>Reference</td><td>Chemical shifts are measured from TMS, set at exactly 0.00 ppm. An unreferenced spectrum can be off by 0.1 ppm, which makes every shift you report wrong.</td></tr>
@@ -517,6 +520,7 @@
         <li>IR band positions: NIST Chemistry WebBook, the liquid spectra of 1-bromobutane (Continental Oil Co.) and 2-methylpropan-1-ol (Pacific Northwest National Laboratory), and the vapour spectrum of 1-bromobutane for the region above 1000 cm⁻¹. The IR curves here are drawn from those band positions, not copied.</li>
         <li>¹H and ¹³C of 2-methylpropan-1-ol in CDCl₃: the spectra listed for it in PubChem (CID 6560; John Wiley &amp; Sons spectral collection), accessed 17 October 2026. ¹H and ¹³C of 1-bromobutane: the usual published values in CDCl₃.</li>
         <li>The ranges in the tables are the usual ones found in organic chemistry texts, rounded; real compounds can fall a little outside them.</li>
+        <li>The NMR routine (filtering the sample, lock, tune and match, TopShim, Prosol, dummy scans, 128 scans for ¹³C): Bruker, <i>AVANCE NEO Beginners Guide</i>, H171804E, version 001, 2018, pp. 38–44 and 68.</li>
       </ol>
       <p>This review is part of a simulated lab. The spectra in the lab are drawn from published data for each unknown; the practice compounds here are not among them.</p>
     </section>
@@ -955,6 +959,8 @@
       why: '9 − 12/2 + 1 = 4: most likely a benzene ring (one ring and three C=C) with no other π bond.' },
     { q: 'Why is the sample dissolved in CDCl₃ rather than CHCl₃?', options: ['It dissolves more compounds', 'Its deuterium gives no ¹H signal, and the spectrometer locks on it', 'It makes the peaks taller', 'It boils at a higher temperature'], answer: 1,
       why: 'Ordinary chloroform would give a huge ¹H peak; deuterium gives none, and the lock uses its signal to hold the field steady.' },
+    { q: 'You record a ¹³C spectrum without tuning the probe. What happens?', options: ['Nothing: tuning only matters for ¹H', 'The peaks move to the wrong shifts', 'The signal is weaker, so it takes about twice the scans for the same noise', 'The lock is lost'], answer: 2,
+      why: 'An untuned probe takes in less of the signal. The shifts do not change, but the spectrum is weaker: for ¹³C about twice the scans are needed to make up for it.' },
     { q: 'You record 16 scans and the spectrum is noisy. How many scans make it twice as clean?', options: ['32', '64', '160', '256'], answer: 1,
       why: 'The signal grows with the number of scans, the noise with its square root: four times the scans, twice as clean.' },
     { q: 'A 3H signal is a triplet. How many H are on the neighbouring carbon(s)?', options: ['1', '2', '3', '4'], answer: 1,
