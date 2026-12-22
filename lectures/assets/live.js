@@ -4,13 +4,16 @@
 (function (g) {
   const store = k => { try { return localStorage.getItem(k) || ''; } catch { return ''; } };
   const keep = (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch { } };
+  /* the class code lasts as long as this tab: a refresh keeps it, and opening the slides again makes a new one, so
+     that votes from a rehearsal or an earlier class are never counted */
+  let code = ''; const tab = v => { try { if (v) sessionStorage.setItem('live.room', v); return sessionStorage.getItem('live.room') || code; } catch { return code; } };
   const cfg = g.LIVE || {};
   const L = {
     get db() { return (store('live.db') || cfg.db || '').trim().replace(/\/+$/, ''); },
     set db(v) { keep('live.db', v); },
     get key() { return store('live.key'); }, set key(v) { keep('live.key', v); },
-    get room() { let r = store('live.room'); if (!/^[A-Z0-9]{5}$/.test(r)) r = L.newRoom(); return r; },
-    newRoom() { const a = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', b = crypto.getRandomValues(new Uint8Array(5)), r = [...b].map(x => a[x % a.length]).join(''); keep('live.room', r); return r; },
+    get room() { let r = tab(); if (!/^[A-Z0-9]{5}$/.test(r)) r = L.newRoom(); return r; },
+    newRoom() { const a = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', b = crypto.getRandomValues(new Uint8Array(5)), r = [...b].map(x => a[x % a.length]).join(''); code = r; tab(r); return r; },
     get ready() { return !!(L.db && L.key); },
     url(p) { return L.db + '/rooms/' + p + '.json'; },
     async put(p, v) {
