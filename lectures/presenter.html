@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Presenter notes</title>
+<link rel="icon" href="data:,">
+<style>
+body{margin:0;padding:1.5rem;font:1.25rem/1.5 "Open Sans",Arial,sans-serif;color:#13223D;background:#fff}
+h1{font-size:1.6rem;line-height:1.3;color:#002F87;margin:.25rem 0 1rem}
+#notes{font-size:1.4rem;max-width:60ch}
+.row{display:flex;flex-wrap:wrap;gap:.75rem;margin:1.5rem 0}
+button{font:700 1.2rem Arial,sans-serif;min-height:3rem;padding:.5rem 1.5rem;border:3px solid #002F87;border-radius:.75rem;background:#fff;color:#002F87;cursor:pointer}
+button.go{background:#0079C1;color:#fff;border-color:#0079C1}
+:focus-visible{outline:4px solid #000;outline-offset:3px}
+.next{border-top:3px solid #002F87;padding-top:1rem}
+</style>
+</head>
+<body>
+<main>
+<p>Slide <span id="pos">–</span>. Clicks left on this slide: <span id="steps">–</span></p>
+<h1 id="title">Waiting for the slides…</h1>
+<div id="notes" role="status"></div>
+<div class="row"><button type="button" id="prev">Previous</button><button type="button" id="next" class="go">Next</button></div>
+<p class="next"><b>Next slide:</b> <span id="nx">–</span></p>
+</main>
+<script>
+(() => {
+  const d = (new URLSearchParams(location.search).get('d') || 'ch12').replace(/[^\w-]/g, ''), ch = new BroadcastChannel('lecture-' + d), $ = i => document.getElementById(i);
+  ch.onmessage = e => { const m = e.data; if (!m || !m.title) return; $('pos').textContent = m.pos; $('steps').textContent = m.steps; $('title').textContent = m.title; const t = new DOMParser().parseFromString(m.notes, 'text/html'); $('notes').textContent = t.body.textContent; $('nx').textContent = m.next; };
+  $('next').onclick = () => ch.postMessage('next'); $('prev').onclick = () => ch.postMessage('prev');
+  addEventListener('keydown', e => { if (['PageDown', 'ArrowRight'].includes(e.key)) ch.postMessage('next'); if (['PageUp', 'ArrowLeft'].includes(e.key)) ch.postMessage('prev'); });
+  ch.postMessage('hello');
+})();
+</script>
+</body>
+</html>

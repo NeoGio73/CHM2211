@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Class vote</title>
+<meta name="description" content="Answer a question in class from your phone. Anonymous, with no account.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="vote.css">
+</head>
+<body>
+<header><p>Class vote</p></header>
+<main>
+<form id="join">
+<h1 tabindex="-1">Join the class</h1>
+<label for="code">Class code</label>
+<p id="hint">Five letters and numbers, shown on the screen in class.</p>
+<input id="code" name="code" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="hint err" required>
+<p id="err" role="alert"></p>
+<button class="go">Join</button>
+</form>
+<section id="ask" hidden aria-labelledby="q">
+<h1 id="q" tabindex="-1"></h1>
+<ol id="c"></ol>
+<p id="msg" role="status"></p>
+<div id="why" hidden></div>
+</section>
+</main>
+<footer><p>Anonymous: this page sends only the number you choose, with a random ID. No name, no account.</p><p><a href="../lectures/accessibility.html">Accessibility</a></p></footer>
+<script src="../lectures/config.js"></script>
+<script src="../lectures/assets/math.js"></script>
+<script src="../lectures/assets/live.js"></script>
+<script src="vote.js"></script>
+</body>
+</html>

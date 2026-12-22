@@ -1,8 +1,16 @@
 # CHM 2211: Organic Chemistry II
 
-Virtual labs for a college-level Organic Chemistry II course. Everything runs in a web browser, with nothing to install and no account to create.
+Interactive lecture slides and virtual labs for a college-level Organic Chemistry II course. Everything runs in a web browser, with nothing to install and no account to create.
 
 **Students:** these labs are linked from the course in Canvas, and that is the best place to open them, because Canvas gives you your own unknown and shows when each one is due.
+
+## Lecture slides
+
+| Topic | Slides | Type |
+| --- | --- | --- |
+| Mass spectrometry and infrared spectroscopy (McMurry, Ch. 12) | [Weigh It. Shake It. Name It.](https://neogio73.github.io/CHM2211/lectures/ch12/), with a [reading view](https://neogio73.github.io/CHM2211/lectures/ch12/?view=read) | Interactive lecture slides |
+
+How to present them, turn on phone votes and edit them: [lectures/README.md](lectures/README.md).
 
 ## Labs
 

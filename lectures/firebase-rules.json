@@ -1,0 +1,22 @@
+{
+  "rules": {
+    "rooms": {
+      "$room": {
+        ".validate": "$room.matches(/^[A-Z0-9]{5}$/)",
+        "state": {
+          ".write": "newData.child('key').val() === 'PUT-YOUR-PRESENTER-KEY-HERE'",
+          "pub": { ".read": true }
+        },
+        "votes": {
+          "$question": {
+            ".read": true,
+            "$device": {
+              ".write": "$device.matches(/^[a-f0-9]{24}$/) && newData.exists() && root.child('rooms/' + $room + '/state/pub/id').val() === $question && root.child('rooms/' + $room + '/state/pub/open').val() === true",
+              ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 4 && newData.val() % 1 === 0"
+            }
+          }
+        }
+      }
+    }
+  }
+}
