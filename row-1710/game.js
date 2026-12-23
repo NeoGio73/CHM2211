@@ -1,4 +1,4 @@
-// Row 1710: the engine all the tapes run on, and Tape 1's script. The other scripts are in tape2.js, tape3.js and tape4.js.
+// Row 1710: the engine all the tapes run on, and Tape 1's script. The other scripts are in tape2.js to tape5.js.
 // A guided walk (you choose when to walk and where to look; the path is fixed). Guided on purpose: walking is moving along the
 // wavenumber axis, so the order of the walk is the order of the spectrum.
 
@@ -9,15 +9,17 @@ import { TAPE1, structureSVG } from './chem.js';
 import { TAPE2 } from './chem2.js';
 import { TAPE3 } from './chem3.js';
 import { TAPE4 } from './chem4.js';
+import { TAPE5 } from './chem5.js';
 import { tape2 } from './tape2.js';
 import { tape3 } from './tape3.js';
 import { tape4 } from './tape4.js';
+import { tape5 } from './tape5.js';
 
 const $ = id => document.getElementById( id ), clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp, ease = k => k * k * ( 3 - 2 * k );
 const dev = location.hash.startsWith( '#dev' ), N = 17; // rows of lamps, the same on every tape
 
-// the tape in the machine. #tape2, #tape3 or #tape4 in the address opens that one
-const TAPES = { 1: TAPE1, 2: TAPE2, 3: TAPE3, 4: TAPE4 }, STORY = { 2: tape2, 3: tape3, 4: tape4 }, IDS = [ 1, 2, 3, 4 ];
+// the tape in the machine. #tape2 to #tape5 in the address opens that one
+const TAPES = { 1: TAPE1, 2: TAPE2, 3: TAPE3, 4: TAPE4, 5: TAPE5 }, STORY = { 2: tape2, 3: tape3, 4: tape4, 5: tape5 }, IDS = [ 1, 2, 3, 4, 5 ];
 let T, W, tape, U, vis, ghost, cam, two = null;
 function load( id ) {
 
@@ -25,9 +27,10 @@ function load( id ) {
 	if ( T.id === 2 ) { U.uLobby.value = 0; U.uLampI.value = 235; } // the trailer is dark until you get there
 	if ( T.id === 3 ) { U.uLobby.value = 0; U.uLampI.value = 105; } // these lamps hang lower
 	if ( T.id === 4 ) { U.uLobby.value = 0; U.uLampI.value = 17; } // a light bulb, two feet over your head
+	if ( T.id === 5 ) { U.uLobby.value = 0; U.uLampI.value = 14; } // two fluorescent tubes
 
 }
-try { load( + ( location.hash.match( /[234]$/ )?.[ 0 ] || 1 ) ); } catch ( e ) { $( 'play' ).textContent = 'This browser cannot play the tape'; $( 'info' ).textContent = 'Row 1710 needs WebGL 2. Try a current version of Chrome, Edge, Firefox or Safari.'; throw e; }
+try { load( + ( location.hash.match( /[2345]$/ )?.[ 0 ] || 1 ) ); } catch ( e ) { $( 'play' ).textContent = 'This browser cannot play the tape'; $( 'info' ).textContent = 'Row 1710 needs WebGL 2. Try a current version of Chrome, Edge, Firefox or Safari.'; throw e; }
 const snd = new Sound();
 
 // ---------------------------------------------------------------- state
@@ -131,7 +134,7 @@ function ask( key, closer ) { // closer( n ): where it is when the picture comes
 	$( 'clues' ).hidden = ! naming; $( 'clues' ).replaceChildren( ...clues.map( c => { const li = document.createElement( 'li' ); li.textContent = c; return li; } ) );
 	const box = $( 'opts' ); box.className = naming ? 'pics' : key === 'nmr' && T.id === 1 ? 'two' : ''; $( 'hint' ).hidden = ! Q.hint; $( 'hint' ).open = false; $( 'hintText' ).textContent = Q.hint || ''; box.replaceChildren();
 	$( 'ask' ).hidden = false; $( 'ask' ).scrollTop = 0;
-	if ( ! naming && key !== 'hand' && ( ! wide() || panel ) ) { $( 'ask' ).insertBefore( $( 'side' ), $( 'hint' ) ); drawTrace(); }
+	if ( ! naming && key !== 'hand' && key !== 'dbe' && ( ! wide() || panel ) ) { $( 'ask' ).insertBefore( $( 'side' ), $( 'hint' ) ); drawTrace(); }
 	let wrong = 0;
 	return new Promise( done => {
 
@@ -165,6 +168,54 @@ function ask( key, closer ) { // closer( n ): where it is when the picture comes
 
 		} );
 		function close() { $( 'deck' ).insertBefore( $( 'side' ), $( 'keys' ) ); G.guide = null; G.zoom = 1; $( 'ask' ).hidden = true; G.asking = false; refreshKeys(); $( 'view' ).focus( { preventScroll: true } ); done(); }
+
+	} );
+
+}
+
+// ---------------------------------------------------------------- the last tape: no choices. You put the structure together
+
+// one piece, with its open bonds drawn as stubs. l and r: is there one on that side
+function pieceSVG( id, l, r ) {
+
+	const half = { R: 14, C: 17, K: 9, O: 10, M: 17 }[ id ], ln = ( a, b, c, d ) => `<path d="M${ a } ${ b }L${ c } ${ d }"/>`; let g = ( l ? ln( 0, 32, 32 - half, 32 ) : '' ) + ( r ? ln( 32 + half, 32, 64, 32 ) : '' ), t = '';
+	if ( id === 'R' ) { const v = [ 0, 1, 2, 3, 4, 5 ].map( i => [ 32 + 14 * Math.cos( i * Math.PI / 3 ), 32 + 14 * Math.sin( i * Math.PI / 3 ) ] ), c = ( [ x, y ], k ) => [ 32 + ( x - 32 ) * k, 32 + ( y - 32 ) * k ].map( q => q.toFixed( 1 ) ); v.forEach( ( p, i ) => { const q = v[ ( i + 1 ) % 6 ]; g += ln( ...c( p, 1 ), ...c( q, 1 ) ); if ( i % 2 ) g += ln( ...c( p, 0.70 ), ...c( q, 0.70 ) ); } ); }
+	else t = `<text x="32" y="38" text-anchor="middle">${ { C: 'CH₂', K: 'C', O: 'O', M: 'CH₃' }[ id ] }</text>`;
+	if ( id === 'K' ) { g += ln( 29.6, 15.5, 29.6, 22.5 ) + ln( 34.4, 15.5, 34.4, 22.5 ); t += '<text x="32" y="13" text-anchor="middle">O</text>'; }
+	return `<svg class="piece" viewBox="0 0 64 50" aria-hidden="true"><g>${ g }</g>${ t }</svg>`;
+
+}
+function build( which, { change, closer } = {} ) {
+
+	const B = T.BUILDS[ which ], { PIECES, ORDERS } = T, slots = Array( 5 ).fill( null ), box = $( 'opts' ), el = ( tag, c ) => { const e = document.createElement( tag ); if ( c ) e.className = c; return e; }, name = id => PIECES.find( p => p.id === id ).name; let wrong = 0, busy = false, told = '';
+	setWalk( false ); setFF( false ); G.asking = true; goal( '' ); refreshKeys(); $( 'askHead' ).textContent = B.reading; $( 'askText' ).textContent = B.q; $( 'say' ).hidden = $( 'go' ).hidden = $( 'hint' ).hidden = true; $( 'hint' ).open = false;
+	$( 'clues' ).hidden = false; $( 'clues' ).replaceChildren( ...B.clues.map( c => { const li = el( 'li' ); li.textContent = c; return li; } ) );
+	const row = el( 'div', 'slots' ), view = el( 'div' ), bits = el( 'div', 'bits' ), act = el( 'div', 'act' ), clear = el( 'button' ), check = el( 'button' ); view.id = 'drawn'; view.setAttribute( 'role', 'status' ); clear.id = 'clear'; clear.textContent = 'Clear'; check.id = 'check'; check.textContent = 'Check it'; act.append( clear, check ); box.className = 'build'; box.replaceChildren( row, bits, view, act );
+	const S = slots.map( ( _, i ) => { const b = el( 'button' ); b.id = `slot${ i + 1 }`; b.onclick = () => { if ( slots[ i ] ) { slots[ i ] = null; snd.click(); draw(); } }; row.append( b ); return b; } );
+	const Z = PIECES.map( ( p, i ) => { const b = el( 'button' ); b.id = `opt${ i + 1 }`; b.innerHTML = pieceSVG( p.id, p.id !== 'R', p.id !== 'M' ); b.setAttribute( 'aria-label', `Add ${ p.name }` ); b.onclick = () => { const k = slots.indexOf( null ); if ( k < 0 || slots.includes( p.id ) ) return; slots[ k ] = p.id; snd.click(); draw(); }; bits.append( b ); return b; } );
+	// the order read from the ring's end, or null if the ring or the CH3 isn't at an end
+	const order = () => { const s = slots[ 4 ] === 'R' ? [ ...slots ].reverse() : slots; return s[ 0 ] === 'R' && s[ 4 ] === 'M' && ! s.includes( null ) ? s.slice( 1, 4 ).join( '' ) : null; };
+	function draw() {
+
+		slots.forEach( ( id, i ) => { const end = id === 'R' || id === 'M', l = i > 0 && ! ( end && ( id === 'R' ? i < 4 : false ) ), r = i < 4 && ! ( end && i > 0 ); S[ i ].innerHTML = id ? pieceSVG( id, l, r ) : ''; S[ i ].disabled = busy || ! id; S[ i ].setAttribute( 'aria-label', `Place ${ i + 1 }: ${ id ? `${ name( id ) }. Tap to take it out` : 'empty' }` ); } );
+		PIECES.forEach( ( p, i ) => { Z[ i ].disabled = busy || slots.includes( p.id ); } ); const o = order(), full = ! slots.includes( null ); clear.disabled = busy || slots.every( s => ! s ); check.disabled = busy || ! o;
+		if ( o && o !== told ) $( 'say' ).hidden = true; // what was wrong with the last one doesn't describe this one
+		if ( o ) view.innerHTML = structureSVG( ORDERS[ o ] ); else view.textContent = full ? 'The ring and the CH₃ can make only one bond each, so they have to be at the ends.' : slots.some( s => s ) ? 'Keep going. All five pieces get used.' : 'Start from either end.'; change?.( [ ...slots ] );
+
+	}
+	draw(); $( 'ask' ).hidden = false; $( 'ask' ).scrollTop = 0;
+	return new Promise( done => {
+
+		clear.onclick = () => { slots.fill( null ); snd.click(); draw(); };
+		check.onclick = async () => {
+
+			const o = order(); if ( ! o || busy ) return; busy = true; draw();
+			if ( o === B.want ) { snd.good(); row.classList.add( 'yes' ); act.hidden = bits.hidden = true; $( 'say' ).textContent = B.ok; $( 'say' ).className = 'yes'; $( 'say' ).hidden = false; $( 'go' ).hidden = false; $( 'ask' ).scrollTop = 9999; $( 'go' ).focus( { preventScroll: true } ); $( 'go' ).onclick = () => { $( 'clues' ).hidden = true; box.className = ''; G.guide = null; G.zoom = 1; $( 'ask' ).hidden = true; G.asking = false; refreshKeys(); $( 'view' ).focus( { preventScroll: true } ); done(); }; return; }
+			G.misses ++; wrong ++; $( 'say' ).hidden = true; snd.rewind( 1.3 ); G.osd = '◀◀ REW'; drawOSD(); let moved = false;
+			await tween( 1.5, k => { G.rew = opt.calm ? 0 : Math.sin( k * Math.PI ); if ( k > 0.55 && ! moved ) { moved = true; closer?.( wrong, o ); } } ); G.rew = 0; G.osd = 'PLAY ▶'; drawOSD();
+			busy = false; told = o; draw(); $( 'say' ).textContent = ORDERS[ o ][ which ]; $( 'say' ).className = ''; $( 'say' ).hidden = false; $( 'ask' ).scrollTop = 9999;
+
+		};
 
 	} );
 
@@ -570,7 +621,8 @@ addEventListener( 'keydown', e => {
 
 	if ( ! G.playing ) return;
 	if ( e.code === 'Escape' ) { pause( ! G.paused ); return; }
-	if ( G.asking && /^Digit[1-4]$/.test( e.code ) ) { $( 'opt' + e.code[ 5 ] )?.click(); return; }
+	if ( G.asking && /^Digit[1-5]$/.test( e.code ) ) { $( 'opt' + e.code[ 5 ] )?.click(); return; }
+	if ( G.asking && e.code === 'Backspace' && $( 'slot1' ) ) { for ( let i = 5; i; i -- ) if ( ! $( 'slot' + i ).disabled ) { $( 'slot' + i ).click(); break; } return; }
 	if ( [ 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight' ].includes( e.code ) && ! G.asking && ! G.paused ) e.preventDefault();
 	if ( e.code === 'KeyF' && ! e.repeat && ! e.ctrlKey && ! e.metaKey ) setFF( ! G.ff );
 	keys[ e.code ] = true;
@@ -645,14 +697,14 @@ function tick( dt ) {
 	// the camcorder's automatic gain: it opens up in the dark and gets grainy
 	const bright = clamp( near + U.uFlood.value / 24000 * 0.55 + ( P.z < - 165 ? 0.45 * U.uLobby.value : 0 ) + ( G.ended ? 0.35 : 0 ), 0, 1 );
 	expo += ( lerp( 1.12, 0.74, bright ** 0.7 ) - expo ) * ( 1 - Math.exp( - dt * 0.9 ) );
-	W.post.exposure = expo * ( opt.lights ? 1.5 : 1 ) * ( G.cut ? 1.55 : 1 ); tape.uGain.value = lerp( 1.7, 0.95, bright );
+	W.post.exposure = expo * ( opt.lights ? 1.5 : 1 ) * ( G.cut ? G.cut.gain ?? 1.55 : 1 ); tape.uGain.value = lerp( 1.7, 0.95, bright );
 	if ( ! G.ended ) { amb.a.setRGB( ...NIGHT[ 0 ] ); amb.b.setRGB( ...NIGHT[ 1 ] ); if ( G.pre ) { amb.a.lerp( DAWNISH[ 0 ], G.pre * 0.5 ); amb.b.lerp( DAWNISH[ 1 ], G.pre * 0.5 ); } if ( opt.lights ) { amb.a.multiplyScalar( 5 ); amb.b.multiplyScalar( 5 ); } }
 	const ka = 1 - Math.exp( - dt * 0.8 ); U.uAmb.value.lerp( amb.a, ka ); U.uAmbTop.value.lerp( amb.b, ka );
 
 	W.place.live?.( dt, t, cam.position.z );
 	if ( T.MOL.flat && vis.group.visible && vis.face && ! G.ended ) vis.group.rotation.y = bearing( vis.group.position ) + vis.edge * Math.PI / 2 + ( opt.calm ? 0 : 0.05 * nz( t * 0.7 ) * ( 1 - vis.edge ) );
 	else if ( vis.group.visible && vis.face && ! G.ended ) { const y = bearing( vis.group.position ) - vis.group.rotation.y; vis.group.rotation.y += Math.atan2( Math.sin( y ), Math.cos( y ) ) * ( 1 - Math.exp( - dt * 1.3 ) ); } else vis.group.rotation.y += dt * ( G.ended ? ( T.MOL.flat ? 0.24 : 0.16 ) : 0.03 );
-	G.torchNow += ( G.torch - G.torchNow ) * ( 1 - Math.exp( - dt * 22 ) ); U.uTorch.value = G.cut ? 46 : G.torchNow * ( 1 - ( opt.calm ? 0 : 0.10 ) * ( 0.5 + 0.5 * nz( t * 2.1 ) ) );
+	G.torchNow += ( G.torch - G.torchNow ) * ( 1 - Math.exp( - dt * 22 ) ); U.uTorch.value = G.cut ? G.cut.torch ?? 46 : G.torchNow * ( 1 - ( opt.calm ? 0 : 0.10 ) * ( 0.5 + 0.5 * nz( t * 2.1 ) ) );
 	// the autofocus loses its nerve when something is close
 	const hunt = opt.calm || soft() ? 0 : seenNear > 0.55 ? 0.010 * ( seenNear - 0.4 ) * ( 0.5 + 0.5 * Math.sin( t * 2.6 ) ) : 0; G.blur += ( hunt - G.blur ) * ( 1 - Math.exp( - dt * 5 ) ); W.post.blur = G.blur;
 	G.glitch = Math.max( 0, G.glitch - dt ); tape.uFlip.value = G.flip ? 1 : 0; snd.flip = !! G.flip;
@@ -661,7 +713,7 @@ function tick( dt ) {
 	bandT -= dt; if ( bandT < - 2.6 ) bandT = 7 + Math.random() * 9; tape.uBand.value = bandT < 0 && ! opt.calm ? 1.05 + bandT / 2.4 * 1.1 : - 1;
 
 	// sound that follows the scene
-	if ( snd.ctx ) { let hum = 0; for ( let r = 0; r < N; r ++ ) hum += rowNow[ r ] / ( 1 + ( ( W.rowZ( r ) - P.z ) / 6 ) ** 2 ); snd.to( snd.hum, 0.022 * Math.min( 1.6, hum ), 0.2 ); const d = vis.group.visible ? vis.group.position.distanceTo( W.camera.position ) : 99; snd.to( snd.bugs, T.id === 2 && G.playing && ! G.ended && ! snd.still && ! vis.group.visible && ! ghost.group.visible && P.z > - 160 ? 0.011 : 0, 0.10 ); snd.to( snd.sea, T.id === 3 && G.playing && ! snd.still ? 0.30 : 0, snd.still ? 0.35 : 1.4 ); snd.to( snd.room, T.id === 4 && G.playing && ! snd.still ? 0.5 : 0, snd.still ? 0.3 : 1.2 ); snd.to( snd.near, vis.reveal.value > 0.3 ? 0 : 0.34 * clamp( 1 - d / 52, 0, 1 ), 0.7 );
+	if ( snd.ctx ) { let hum = 0; for ( let r = 0; r < N; r ++ ) hum += rowNow[ r ] / ( 1 + ( ( W.rowZ( r ) - P.z ) / 6 ) ** 2 ); snd.to( snd.hum, 0.022 * Math.min( 1.6, hum ), 0.2 ); const d = vis.group.visible ? vis.group.position.distanceTo( W.camera.position ) : 99; snd.to( snd.bugs, T.id === 2 && G.playing && ! G.ended && ! snd.still && ! vis.group.visible && ! ghost.group.visible && P.z > - 160 ? 0.011 : 0, 0.10 ); snd.to( snd.sea, T.id === 3 && G.playing && ! snd.still ? 0.30 : 0, snd.still ? 0.35 : 1.4 ); snd.to( snd.room, T.id >= 4 && G.playing && ! snd.still ? 0.5 : 0, snd.still ? 0.3 : 1.2 ); snd.to( snd.near, vis.reveal.value > 0.3 ? 0 : 0.34 * clamp( 1 - d / 52, 0, 1 ), 0.7 );
 		if ( G.playing && ! G.ended ) {
 
 			const f = G.fear; if ( ( breathT -= dt ) < 0 ) { const len = lerp( 3.8, 1.5, f ); breathT = len; if ( f > 0.06 ) snd.breath( f, len ); }
@@ -721,24 +773,24 @@ function frame( now ) {
 function begin() {
 
 	snd.start(); $( 'title' ).hidden = true; $( 'deck' ).hidden = false; G.playing = true; G.clock = 0; refreshKeys(); fit(); $( 'view' ).focus( { preventScroll: true } );
-	P.z = 5; P.yaw = 0; P.pitch = 0.02; snd.wood = T.id === 3; snd.rug = T.id === 4; if ( STORY[ T.id ] ) { two = STORY[ T.id ]( A ); two.script(); } else script();
+	P.z = 5; P.yaw = 0; P.pitch = 0.02; snd.wood = T.id === 3; snd.rug = T.id === 4; snd.tile = T.id === 5; if ( STORY[ T.id ] ) { two = STORY[ T.id ]( A ); two.script(); } else script();
 
 }
 // what the other tapes' scripts need from the engine
-const A = { G, P, seen, wait, tween, until, say, goal, dim, place, gone, turnTo, around, glitch, vanish, walkTo, read, ask, hold, wide, snd, aim, rand, pick, lampOf, pathX, soft, amb, opt, drawTrace, cutaway, rowGoal, rowRate, rowNow, EVENTS, interpRow, setWalk, setFF, intro, outro, finish, wake, replay, seenBy, show, bearing, onLens, lens, refreshKeys,
+const A = { G, P, seen, wait, tween, until, say, goal, dim, place, gone, turnTo, around, glitch, vanish, walkTo, read, ask, build, hold, wide, snd, aim, rand, pick, lampOf, pathX, soft, amb, opt, drawTrace, cutaway, rowGoal, rowRate, rowNow, EVENTS, interpRow, setWalk, setFF, intro, outro, finish, wake, replay, seenBy, show, bearing, onLens, lens, refreshKeys,
 	get W() { return W; }, get U() { return U; }, get T() { return T; }, get vis() { return vis; }, get ghost() { return ghost; }, get cam() { return cam; } };
 
 $( 'play' ).onclick = begin;
 const rewindTo = id => { location.hash = id > 1 ? `#tape${ id }` : ''; location.reload(); }, after = () => T.id % IDS.length + 1;
 $( 'again' ).onclick = () => rewindTo( T.id ); $( 'next' ).onclick = () => rewindTo( after() );
-$( 'stay' ).onclick = () => { $( 'end' ).hidden = true; G.free = true; P.limit = [ 0, - 188, - 188, - 201, - 160 ][ T.id ]; P.back = 5; goal( [ '', 'The lot is yours', 'The road is yours', 'The pier is yours', 'The hall is yours' ][ T.id ] ); refreshKeys(); };
+$( 'stay' ).onclick = () => { $( 'end' ).hidden = true; G.free = true; P.limit = [ 0, - 188, - 188, - 201, - 160, - 164 ][ T.id ]; P.back = 5; goal( [ '', 'The lot is yours', 'The road is yours', 'The pier is yours', 'The hall is yours', 'The lab is yours' ][ T.id ] ); refreshKeys(); };
 
 // the title screen: the cassettes, and the place each one was filmed behind them
 function label() {
 
 	document.querySelectorAll( '[data-tape]' ).forEach( e => { e.hidden = + e.dataset.tape !== T.id; } );
 	for ( const n of IDS ) $( 'pick' + n ).setAttribute( 'aria-pressed', n === T.id );
-	$( 'view' ).setAttribute( 'aria-label', [ '', 'Camcorder view of a foggy parking lot at night', 'Camcorder view of a foggy road through pine woods at night', 'Camcorder view of a fishing pier in sea fog at night', 'Camcorder view of a foggy motel hallway at night' ][ T.id ] ); $( 'next' ).textContent = `Play Tape ${ after() }`;
+	$( 'view' ).setAttribute( 'aria-label', [ '', 'Camcorder view of a foggy parking lot at night', 'Camcorder view of a foggy road through pine woods at night', 'Camcorder view of a fishing pier in sea fog at night', 'Camcorder view of a foggy motel hallway at night', 'Camcorder view of a foggy teaching laboratory at night' ][ T.id ] ); $( 'next' ).textContent = `Play Tape ${ after() }`;
 
 }
 function setScene() { if ( T.id === 1 ) W.stool.position.set( 0.95, 0, - 77 ); label(); applyOptions(); fit(); }

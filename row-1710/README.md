@@ -1,8 +1,8 @@
 # Row 1710
 
-A first-person horror game about spectroscopy for CHM 2211, Organic Chemistry II. It runs in a web browser, on a computer or a phone. There are four tapes so far.
+A first-person horror game about spectroscopy for CHM 2211, Organic Chemistry II. It runs in a web browser, on a computer or a phone. There are five tapes.
 
-**Play:** https://neogio73.github.io/CHM2211/row-1710/ (add `#tape2`, `#tape3` or `#tape4` to the address to open on that tape)
+**Play:** https://neogio73.github.io/CHM2211/row-1710/ (add `#tape2`, `#tape3`, `#tape4` or `#tape5` to the address to open on that tape)
 
 There is no death and no gore. A wrong answer rewinds the tape, explains why it was wrong, and brings the thing closer.
 
@@ -57,6 +57,22 @@ The student takes a room and goes out for ice. The hall is longer than it was, i
 | 5 | The elevator lets out into the same hall, reversed, and every spectrum repeats | Enantiomers have the same IR, mass and NMR spectra; polarized light tells them apart |
 | 6 | A registration card with a blank line | Four compounds with the same formula, each ruled out by a different clue |
 
+## Tape 5: The lab (about 9 minutes)
+
+The last tape. The student goes back to the teaching lab at 4:12 AM and finds it unlocked. The lights are numbered in cm⁻¹, and the things from the first four tapes are standing in the fume hoods. They have names now, so they don't move. The last unknown is made of five pieces that keep going together in different orders. There are no names to choose from: the student builds the structure from the pieces, and then builds a second one with the same formula.
+
+| Stop | In the game | The chemistry |
+| --- | --- | --- |
+| 1 | A tag on an empty hood gives only a formula | Degrees of unsaturation |
+| 2 | Two rows go all the way out and a third nearly does | An ester: C=O and two C–O bands |
+| 3 | Chalk draws a mass spectrum with nobody holding it | Fragments show which pieces were joined |
+| 4 | Burners light themselves along a ruler marked in ppm, one flame for each signal | ¹H NMR: shift, area, and no splitting |
+| 5 | Five pieces, five places | Building benzyl acetate from the evidence, and naming an ester |
+| 6 | The burners slide to new places | Which side of the C=O the oxygen is on |
+| 7 | The same five pieces again | Building the isomer, methyl phenylacetate |
+
+All six orders of the pieces are real compounds. Each wrong one gets its own explanation, tied to the spectrum that rules it out.
+
 The spectrum is recorded on screen as the student goes. Each end screen lists what was real and what was fiction, with the source of the data.
 
 ## Controls
@@ -65,6 +81,7 @@ The spectrum is recorded on screen as the student goes. Each end screen lists wh
 | --- | --- | --- |
 | Walk, or step back | Hold W, or S | Tap Walk (tap again to stop) |
 | Look around | Drag, or the left and right arrow keys | Drag |
+| Build a structure (Tape 5) | Click the pieces, or press 1 to 5 | Tap the pieces |
 | Take a reading | Hold the frame on what the tape points out | The same |
 | Skip to the next reading | F | Tap Fast-forward |
 | Pause | Esc | Tap Pause |
@@ -80,7 +97,7 @@ The spectrum is recorded on screen as the student goes. Each end screen lists wh
 
 There is no completion code yet, and nothing the student does is recorded or sent anywhere.
 
-The infrared rows follow typical band positions, not recorded spectra. The mass spectra and NMR shifts are published data; the sources are in `chem.js`, `chem2.js`, `chem3.js` and `chem4.js`. In Tape 2, the heights of the ¹³C lines are illustrative. In Tape 3, the four ¹³C shifts are rounded, typical values, and the O–H signal was moved from about 1.5 ppm, where it overlaps the CH₂ signal, to 1.80 ppm. The end screen tells the student both. In Tape 4, the two mass spectra are the published ones for the S and R forms, measured separately; the gap between the two N–H bands is drawn cleaner than it would be in a real sample.
+The infrared rows follow typical band positions, not recorded spectra. The mass spectra and NMR shifts are published data; the sources are in `chem.js`, `chem2.js`, `chem3.js`, `chem4.js` and `chem5.js`. In Tape 2, the heights of the ¹³C lines are illustrative. In Tape 3, the four ¹³C shifts are rounded, typical values, and the O–H signal was moved from about 1.5 ppm, where it overlaps the CH₂ signal, to 1.80 ppm. The end screen tells the student both. In Tape 4, the two mass spectra are the published ones for the S and R forms, measured separately; the gap between the two N–H bands is drawn cleaner than it would be in a real sample. In Tape 5, both compounds share one set of infrared rows, although their real C–O bands differ, and the last two burners stand a little farther apart than 0.05 ppm. The mass spectrum of benzyl acetate is from MassBank record MSBNK-Fac_Eng_Univ_Tokyo-JP006899 (CC BY-NC-SA); its main peaks are used here with credit.
 
 ## Files
 
@@ -88,13 +105,14 @@ The infrared rows follow typical band positions, not recorded spectra. The mass 
 | --- | --- |
 | `index.html` | The page, its text and its styles |
 | `game.js` | The engine: controls, questions, scares and the spectrum recorder, plus Tape 1's story |
-| `tape2.js`, `tape3.js`, `tape4.js` | The stories of Tapes 2, 3 and 4 |
-| `chem.js`, `chem2.js`, `chem3.js`, `chem4.js` | All of the chemistry, one file per tape: rows, spectra, questions, feedback and the molecule |
+| `tape2.js` to `tape5.js` | The stories of Tapes 2 to 5 |
+| `chem.js`, `chem2.js` to `chem5.js` | All of the chemistry, one file per tape: rows, spectra, questions, feedback and the molecule |
 | `scene.js` | The figure, the fog and the picture |
 | `lot.js`, `cars.js` | Tape 1's parking lot and building, and the cars |
 | `road.js` | Tape 2's road, woods, weigh station, phones and trailer |
 | `pier.js` | Tape 3's sea, pier, depth gauge, buoys and prints |
 | `hall.js` | Tape 4's hallway, mirrors, elevator and television |
+| `lab.js` | Tape 5's lab: benches, fume hoods, chalkboard and burners |
 | `shaders.js` | Lamp light, fog, wet asphalt and the camcorder look |
 | `audio.js` | All of the sound, made in the browser |
 

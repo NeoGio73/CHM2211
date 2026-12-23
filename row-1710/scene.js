@@ -8,6 +8,7 @@ import { buildLot } from './lot.js';
 import { buildRoad } from './road.js';
 import { buildPier } from './pier.js';
 import { buildHall } from './hall.js';
+import { buildLab } from './lab.js';
 
 export const TIERS = {
 	ultra: { label: 'Ultra', h: 960, fog: 1.5, mir: 0.75, sides: 4, dpr: 2 },
@@ -21,7 +22,7 @@ let renderer; // one for the page: changing tapes changes the scene, not the can
 
 export function createWorld( canvas, T ) {
 
-	const { ROWS, MOL, glass: GL } = T, road = T.id === 2, pier = T.id === 3, hall = T.id === 4, skinned = pier || hall;
+	const { ROWS, MOL, glass: GL } = T, road = T.id === 2, pier = T.id === 3, hall = T.id === 4, lab = T.id === 5, indoor = hall || lab, skinned = pier || indoor;
 	renderer ||= new THREE.WebGLRenderer( { canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: false } );
 	renderer.autoClear = false; renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.toneMapping = THREE.NoToneMapping;
 	const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera( 60, 1, 0.1, 420 ), mirror = new THREE.PerspectiveCamera( 60, 1, 0.1, 420 );
@@ -35,7 +36,7 @@ export function createWorld( canvas, T ) {
 		uCamP: { value: V3( 0, 1.6, 0 ) }, uCamD: { value: V3( 0, 0, - 1 ) }, uSun: { value: 0 }, uWash: { value: 0 }, uWashA: { value: 0 },
 		uFloodC: { value: new THREE.Color( 1, 0.97, 0.88 ) }, uPort: { value: new THREE.Vector4() }, uOpen: { value: 0 }, uSteam: { value: 0 }, uPalm: { value: 0 }, uPalmAt: { value: new THREE.Vector2( 0.5, 0.5 ) }
 	};
-	const mat = ( vert, frag, u = {}, o = {} ) => new THREE.ShaderMaterial( { vertexShader: vert, fragmentShader: frag, uniforms: { ...U, ...u }, ...o, defines: { ...( road ? { ROAD: 1 } : pier ? { PIER: 1 } : hall ? { HALL: 1 } : {} ), ...o.defines } } );
+	const mat = ( vert, frag, u = {}, o = {} ) => new THREE.ShaderMaterial( { vertexShader: vert, fragmentShader: frag, uniforms: { ...U, ...u }, ...o, defines: { ...( road ? { ROAD: 1 } : pier ? { PIER: 1 } : hall ? { HALL: 1 } : lab ? { LAB: 1 } : {} ), ...o.defines } } );
 	const lit = ( color, { map, gloss = 0, grain = 0.35, cols = false, retro = false, side = THREE.FrontSide } = {} ) => mat( S.LIT_VERT, S.LIT_FRAG,
 		{ uColor: { value: new THREE.Color( ...color ) }, uGloss: { value: gloss }, uGrain: { value: grain }, uMap: { value: map || null }, uEmit: { value: new THREE.Color( 0, 0, 0 ) } }, { defines: { ...( map ? { MAP: 1 } : {} ), ...( cols ? { COLS: 1 } : {} ), ...( retro ? { RETRO: 1 } : {} ) }, side } );
 	const glow = ( color, k, map ) => mat( S.LIT_VERT, S.GLOW_FRAG, { uColor: { value: new THREE.Color( ...color ) }, uK: { value: k }, uMap: { value: map || null } }, { defines: map ? { MAP: 1 } : {} } );
@@ -94,7 +95,7 @@ export function createWorld( canvas, T ) {
 
 	const paneX = ppm => ( GL.max / 2 - ppm ) * GL.w / GL.max, F = S.FRONT_Z;
 	camera.layers.enable( 1 ); if ( hall ) camera.layers.enable( 3 ); // layer 1 is under the deck: you see it, the reflection doesn't
-	const place = ( road ? buildRoad : pier ? buildPier : hall ? buildHall : buildLot )( { mir, numbers, T, U, scene, lit, glow, mat, add, box, inst, canvasTex, rowZ, dummy, paneX, addSigns, steel, conc } ), { cars, stool, form, wallM, silRT } = place;
+	const place = ( road ? buildRoad : pier ? buildPier : hall ? buildHall : lab ? buildLab : buildLot )( { mir, numbers, T, U, scene, lit, glow, mat, add, box, inst, canvasTex, rowZ, dummy, paneX, addSigns, steel, conc } ), { cars, stool, form, wallM, silRT } = place;
 
 	// what it knocks on: lobby glass or the side of a trailer, with one ppm scale across it
 	const marks = canvasTex( ...( GL.px || [ 4096, 536 ] ), ( g, w, h ) => { g.fillStyle = '#000'; g.fillRect( 0, 0, w, h ); }, { nomip: true } );
@@ -160,10 +161,13 @@ export function createWorld( canvas, T ) {
 		v.balls.frustumCulled = v.rods.frustumCulled = v.arms.frustumCulled = false; v.group.add( v.balls, v.rods, v.arms ); v.group.visible = false; scene.add( v.group ); return v;
 
 	}
-	const skinOf = v => { v.ball = { value: new THREE.Vector4( 0, - 99, 0, 1 ) }; const o = new THREE.Mesh( new THREE.IcosahedronGeometry( 1.15, 2 ), mat( S.BODY_VERT, S.BODY_FRAG( bones, MOL.el.length ), { uAtoms: v.atoms, uWater: v.water, uReveal: v.reveal, uBall: v.ball }, { side: THREE.BackSide } ) ); o.frustumCulled = false; o.visible = false; scene.add( o ); v.skin = o; return v; };
+	const skinOf = v => { v.ball = { value: new THREE.Vector4( 0, - 99, 0, 1 ) }; const o = new THREE.Mesh( new THREE.IcosahedronGeometry( 1.15, 2 ), mat( S.BODY_VERT, S.BODY_FRAG( bones, MOL.el.length, parts && parts.map( ( list, i ) => i === 3 ? [ [ 16, 16, 0.44, 0.44 ] ] : bones.filter( b => list.includes( b[ 0 ] ) && list.includes( b[ 1 ] ) ).map( ( [ a, b, r, q ] ) => [ a, b, i ? 0.44 : r, i && q > 0.1 ? 0.36 : q ] ) ) ), { ...( parts ? { uJA: v.ja, uJB: v.jb, uJr: v.jr } : {} ), uAtoms: v.atoms, uWater: v.water, uReveal: v.reveal, uBall: v.ball }, { side: THREE.BackSide } ) ); o.frustumCulled = false; o.visible = false; scene.add( o ); v.skin = o; return v; };
+	const forms = MOL.forms?.map( f => f.xyz.map( p => V3( ...p ) ) ), parts = MOL.forms && MOL.parts, mids = forms?.map( F => parts.map( l => l.reduce( ( s, i ) => s.add( F[ i ] ), V3() ).divideScalar( l.length ) ) ), partOf = parts && MOL.el.map( ( _, i ) => parts.findIndex( l => l.includes( i ) ) );
 	const vis = makeVisitor(), ghost = makeVisitor(); // the second one is for things glimpsed far off
 
-	if ( skinned ) skinOf( vis ); if ( hall ) { skinOf( ghost ); ghost.water.value = 1; }
+	// a molecule in five pieces: which order they are in, how far from there each one is, and which of them are joined
+	if ( parts ) for ( const v of [ vis, ghost ] ) Object.assign( v, { a: 0, b: 0, k: 0, move: parts.map( () => V3() ), join: [ 1, 1, 1, 1 ], drift: 0, only: - 1, spin: 0, mids, ja: { value: [ 0, 1, 2, 3 ].map( () => V3() ) }, jb: { value: [ 0, 1, 2, 3 ].map( () => V3() ) }, jr: { value: 0 } } );
+	if ( skinned ) skinOf( vis ); if ( indoor ) { skinOf( ghost ); ghost.water.value = 1; }
 	// where it can be seen. 0: everywhere. 2: only in a mirror. 3: everywhere but in a mirror
 	const seenIn = ( v, l ) => { v.layer = l; v.group.traverse( o => o.layers.set( l ) ); v.skin?.layers.set( l ); };
 	const P0 = MOL.xyz.map( p => V3( ...p ) ), P = P0.map( p => p.clone() ), ax = V3(), Y = V3( 0, 1, 0 ), mid = V3(), dir = V3(), off = V3();
@@ -173,8 +177,10 @@ export function createWorld( canvas, T ) {
 	const stickRef = MOL.bonds.flatMap( ( b, i ) => b[ 2 ] === 2 ? [ refOf[ i ], refOf[ i ] ] : [ refOf[ i ] ] );
 	function pose( vis, dt ) {
 
-		P.forEach( ( p, i ) => p.copy( P0[ i ] ) );
+		if ( forms ) { const A = forms[ vis.a ], B = forms[ vis.b ], ma = mids[ vis.a ], mb = mids[ vis.b ], k = vis.k; P.forEach( ( p, i ) => { const q = partOf[ i ], la = A[ i ].distanceTo( ma[ q ] ); p.subVectors( A[ i ], ma[ q ] ); if ( k ) { off.subVectors( B[ i ], mb[ q ] ); p.lerp( off, k ); if ( p.lengthSq() < 1e-4 ) p.x = 0.01; p.setLength( la + 1e-6 ); p.x += Math.sin( k * Math.PI ) * 0.5 * Math.sin( q * 2.3 + 1 ); } mid.copy( ma[ q ] ).lerp( mb[ q ], k ); if ( k ) mid.x += Math.sin( k * Math.PI ) * [ 0, 1.1, - 1.1, 1.4, - 0.6 ][ q ]; p.add( mid ); } ); }
+		else P.forEach( ( p, i ) => p.copy( P0[ i ] ) );
 		MOL.rotors.forEach( ( r, i ) => { vis.turn[ i ] += dt * vis.rate[ i ] * vis.alive; ax.subVectors( P[ r.b ], P[ r.a ] ).normalize(); for ( const k of r.moves ) P[ k ].sub( P[ r.b ] ).applyAxisAngle( ax, vis.turn[ i ] ).add( P[ r.b ] ); } );
+		if ( forms && vis.only >= 0 && vis.spin ) P.forEach( p => { const c = Math.cos( vis.spin ), n = Math.sin( vis.spin ), m = mids[ vis.a ][ vis.only ], y = p.y - m.y, z = p.z - m.z; p.y = m.y + y * c - z * n; p.z = m.z + y * n + z * c; } ); // one piece, rolling
 		const loose = i => pieceOf[ i ] >= 0 && vis.off[ pieceOf[ i ] ]; // off: where a dropped piece has got to, in scene units, or null while it is attached
 		const r = vis.reveal.value, flat = MOL.flat, thin = flat ? THREE.MathUtils.lerp( 0.27, 1, r ) : 1, size = MOL.el.map( e => flat ? THREE.MathUtils.lerp( SLAB[ e ], RAD[ e ], r ) : MOL.wet ? RAD[ e ] * ( 1.55 - 0.55 * r ) : RAD[ e ] * ( e === 'Br' ? 0.80 + 0.20 * r : 0.52 + 0.48 * r ) );
 		if ( flat && r < 1 ) {
@@ -190,15 +196,18 @@ export function createWorld( canvas, T ) {
 			P.forEach( p => { p.x *= 1 - 0.8 * d; p.y *= 1 + 0.14 * d; p.z *= 1 - 0.27 * d; } );
 
 		}
-		if ( MOL.wet && ! MOL.tall && r < 1 ) P.forEach( p => { p.y *= 1 + 0.22 * ( 1 - r ); p.z *= 1 - 0.14 * ( 1 - r ); } ); // drawn up tall in the dark
+		if ( MOL.wet && ! MOL.tall && r < 1 && ! ( vis.only >= 0 ) ) P.forEach( p => { p.y *= 1 + 0.22 * ( 1 - r ); p.z *= 1 - 0.14 * ( 1 - r ); } ); // drawn up tall in the dark
 		if ( MOL.tall && r < 1 ) P.forEach( p => { const d = 1 - r; p.y *= 1 + ( p.y < 0 ? 1.15 : - 0.13 ) * d; p.z *= 1 - ( p.y > 0.5 ? 0.06 : 0.34 ) * d; p.x *= 1 - 0.3 * d; } ); // long legs, and a ring for a chest
 		let low = 9; P.forEach( ( p, i ) => { if ( ! loose( i ) ) low = Math.min( low, p.y * SC - ( flat || MOL.wet ? size[ i ] : RAD[ MOL.el[ i ] ] ) ); } );
 		vis.low = vis.low === null || dt === 0 || ! vis.off.some( o => o ) ? low : vis.low + ( low - vis.low ) * ( 1 - Math.exp( - dt * 5 ) ); low = vis.low; // when it loses a leg, it sinks
+		if ( forms ) { const T0 = U.uTime.value; if ( vis.only >= 0 ) { const l = parts[ vis.only ]; mid.set( 0, 0, 0 ); for ( const i of l ) mid.add( P[ i ] ); mid.divideScalar( l.length ); low = 9; for ( const i of l ) low = Math.min( low, P[ i ].y - mid.y - size[ i ] ); for ( const i of l ) P[ i ].sub( mid ); P.forEach( ( p, i ) => { if ( ! l.includes( i ) ) p.copy( P[ l[ 0 ] ] ); } ); vis.low = null; } // the rest of it is tucked inside
+			else P.forEach( ( p, i ) => { const q = partOf[ i ], m = vis.move[ q ]; p.add( m ); if ( vis.drift ) { p.y += vis.drift * 0.16 * Math.sin( T0 * 1.1 + q * 1.9 ); p.z += vis.drift * 0.12 * Math.sin( T0 * 0.8 + q * 2.7 ); } } ); }
 		const at = ( p, i ) => { const o = loose( i ); return o ? off.set( p.x * SC + o.x, p.y * SC - low + o.y, p.z * SC + o.z ) : off.set( p.x * SC, p.y * SC - low, p.z * SC ); };
 		P.forEach( ( p, i ) => { const o = loose( i ), k = o?.gone ? 0 : size[ i ]; dummy.position.copy( at( p, i ) ); if ( o ) dummy.position.y = Math.max( dummy.position.y, k * 0.8 ); dummy.rotation.set( 0, 0, 0 ); dummy.scale.set( k * thin, k, k ); dummy.updateMatrix(); vis.balls.setMatrixAt( i, dummy.matrix ); if ( vis.skin ) { if ( ! i ) vis.group.updateMatrixWorld(); mid.copy( dummy.position ).applyMatrix4( vis.group.matrixWorld ); vis.atoms.value[ i ].set( mid.x, mid.y, mid.z, k * vis.group.scale.y ); } } );
 		sticks.forEach( ( [ a, b, , side ], i ) => {
 
-			dir.subVectors( P[ b ], P[ a ] ); const L = dir.length() * SC, broken = pieceOf[ a ] !== pieceOf[ b ] && ( loose( a ) || loose( b ) ); dir.normalize(); mid.addVectors( P[ a ], P[ b ] ).multiplyScalar( 0.5 ); mid.copy( at( mid, a ) );
+			let cut = false; if ( forms && i >= sticks.length - 4 ) { const j = i - sticks.length + 4, e = MOL.forms[ vis.k < 0.5 ? vis.a : vis.b ].joints[ j ]; [ a, b ] = e; cut = vis.only >= 0 || vis.join[ j ] < 0.5 || ( vis.k > 0.12 && vis.k < 0.88 ); }
+			dir.subVectors( P[ b ], P[ a ] ); const L = dir.length() * SC, broken = cut || pieceOf[ a ] !== pieceOf[ b ] && ( loose( a ) || loose( b ) ); dir.normalize(); mid.addVectors( P[ a ], P[ b ] ).multiplyScalar( 0.5 ); mid.copy( at( mid, a ) );
 			if ( side ) { const [ c, d ] = stickRef[ i ]; off.crossVectors( dir, ax.subVectors( P[ d ], P[ c ] ).normalize() ).cross( dir ).normalize().multiplyScalar( ( flat ? 0.105 * r : 0.10 ) * side ); mid.add( off ); }
 			let w = side ? 0.055 : 0.085, wx = w; if ( MOL.wet ) w = wx = 0.24 - 0.14 * r; if ( flat ) { w = wx = side ? 0.062 : 0.105; wx = THREE.MathUtils.lerp( 0.15, w, r ); w = THREE.MathUtils.lerp( MOL.el[ b ] === 'H' ? 0 : 0.36, w, r ); }
 			dummy.position.copy( mid ); dummy.quaternion.setFromUnitVectors( Y, dir ); if ( broken || loose( a )?.gone ) dummy.scale.setScalar( 0 ); else dummy.scale.set( wx, L, w ); dummy.updateMatrix(); vis.rods.setMatrixAt( i, dummy.matrix );
@@ -207,7 +216,8 @@ export function createWorld( canvas, T ) {
 		// the limbs: C–H bonds as thin tapers, gone once you can see it properly
 		limbs.forEach( ( [ a, b ], i ) => { dir.subVectors( P[ b ], P[ a ] ); const L = dir.length() * SC, o = loose( a ); dir.normalize(); dummy.position.copy( at( P[ a ], a ) ); dummy.quaternion.setFromUnitVectors( Y, dir ); dummy.scale.set( 0.13 * ( 1 - r ), L, 0.26 * ( 1 - r ) ); if ( o?.gone || r > 0.98 ) dummy.scale.setScalar( 0 ); dummy.updateMatrix(); vis.arms.setMatrixAt( i, dummy.matrix ); } );
 		if ( limbs.length ) vis.arms.instanceMatrix.needsUpdate = true;
-		if ( vis.skin ) { const c = vis.ball.value; c.set( 0, 0, 0, 0 ); for ( const a of vis.atoms.value ) { c.x += a.x / P.length; c.y += a.y / P.length; c.z += a.z / P.length; } for ( const a of vis.atoms.value ) c.w = Math.max( c.w, Math.hypot( a.x - c.x, a.y - c.y, a.z - c.z ) + 0.55 * vis.group.scale.y ); vis.skin.position.set( c.x, c.y, c.z ); vis.skin.scale.setScalar( c.w ); vis.skin.visible = vis.group.visible && ( hall || vis.water.value > 0.02 ) && r < 0.99; vis.atoms.value[ 0 ].w = vis.group.scale.y; }
+		if ( vis.skin ) { const c = vis.ball.value; c.set( 0, 0, 0, 0 ); for ( const a of vis.atoms.value ) { c.x += a.x / P.length; c.y += a.y / P.length; c.z += a.z / P.length; } for ( const a of vis.atoms.value ) c.w = Math.max( c.w, Math.hypot( a.x - c.x, a.y - c.y, a.z - c.z ) + 0.55 * vis.group.scale.y ); vis.skin.position.set( c.x, c.y, c.z ); vis.skin.scale.setScalar( c.w ); vis.skin.visible = vis.group.visible && ( indoor || vis.water.value > 0.02 ) && r < 0.99; vis.atoms.value[ 0 ].w = vis.group.scale.y;
+			if ( forms ) { const J = MOL.forms[ vis.k < 0.5 ? vis.a : vis.b ].joints, k = Math.max( 0, Math.abs( 1 - 2 * vis.k ) * 1.35 - 0.35 ); vis.jr.value = vis.only >= 0 ? 0 : 0.13 * k; J.forEach( ( [ a, b ], j ) => { const A = vis.atoms.value[ a ], B = vis.atoms.value[ b ], w = vis.join[ j ]; if ( w < 0.02 ) { vis.ja.value[ j ].set( 0, - 99, 0 ); vis.jb.value[ j ].set( 0, - 99, 0 ); } else { vis.ja.value[ j ].set( A.x, A.y, A.z ); vis.jb.value[ j ].set( B.x, B.y, B.z ).lerp( vis.ja.value[ j ], 1 - w ); } } ); } }
 		vis.balls.instanceMatrix.needsUpdate = vis.rods.instanceMatrix.needsUpdate = true;
 
 	}
@@ -254,7 +264,7 @@ export function createWorld( canvas, T ) {
 			ldr: hf( W, H, { type: THREE.UnsignedByteType } ), smear: hf( W / 3, 1 ), d: [], u: [] };
 		for ( let i = 1; i <= 5; i ++ ) { RT.d.push( hf( W >> i, H >> i ) ); RT.u.push( hf( W >> i, H >> i ) ); }
 		renderer.setPixelRatio( Math.min( devicePixelRatio || 1, Q.dpr ) ); renderer.setSize( w, h, false );
-		U.uSides.value = hall ? 1 : road || pier ? 2 : Q.sides;
+		U.uSides.value = hall ? 1 : road || pier || lab ? 2 : Q.sides;
 		camera.aspect = asp; camera.fov = asp > 1 ? THREE.MathUtils.radToDeg( 2 * Math.atan( Math.tan( THREE.MathUtils.degToRad( Math.min( 84, 62 * asp ** 0.55 ) / 2 ) ) / asp ) ) : 58; camera.updateProjectionMatrix(); base = camera.fov;
 
 	}
