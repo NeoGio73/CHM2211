@@ -61,6 +61,10 @@ canvas#view { position: absolute; inset: 0; width: 100%; height: 100%; display: 
 .tape { margin: auto; width: min(560px, 100%); }
 /* two cassettes on the shelf */
 .shelf { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 8px; margin: 0 0 14px; } .shelf button { min-height: 58px; padding: 8px 10px; text-align: left; line-height: 1.2; background: #1a181c; border: 1px solid #55515a; border-left: 6px solid #55515a; border-radius: 3px; } .shelf b { display: block; } .shelf span { font-size: 14px; color: var(--dim); }
+.shelf .done b::after { content: " ✓"; color: var(--right); } .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* extra credit: what is finished, and the code */
+#credit { border-left: 3px solid var(--right); padding: 2px 0 2px 12px; margin: 0 0 16px; } #credit p { margin: 0 0 6px; } #credit p:last-child { margin-bottom: 0; } #credit h2 { margin: 0 0 6px; } #creditForm label { display: block; margin: 0 0 6px; } .ask-user { display: flex; flex-wrap: wrap; gap: 8px; } #user { flex: 1 1 170px; min-width: 0; min-height: 46px; padding: 0 12px; font: inherit; font-size: 17px; color: var(--ink); background: #0a090b; border: 1px solid #7b7682; border-radius: 3px; } .ask-user button { flex: 1 1 140px; min-height: 46px; padding: 0 14px; background: var(--lamp); color: #1b1004; border: 0; border-radius: 3px; font-weight: 700; } #userSay { color: var(--wrong); margin-top: 6px !important; }
+#codeVal { font: 700 clamp(26px, 8.4vw, 34px)/1.15 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .04em; color: #fff; user-select: all; -webkit-user-select: all; white-space: nowrap; } #codeUser { user-select: text; -webkit-user-select: text; overflow-wrap: anywhere; } #codeOut { margin-top: 12px; } #credit .quiet { margin: 4px 0 8px; }
 .shelf button[aria-pressed=true] { border-color: var(--lamp); background: #2a2014; } .shelf button[aria-pressed=true] span { color: var(--ink); }
 /* the title is the sticker on the cassette */
 .label { background: #f3f2ec; color: #16151a; padding: 16px 20px 14px; transform: rotate(-1.1deg); box-shadow: 0 18px 60px #000, inset 0 0 0 1px #fff; border-radius: 5px; border-bottom: 15px solid #c33d2b; }
@@ -127,6 +131,7 @@ canvas#view { position: absolute; inset: 0; width: 100%; height: 100%; display: 
 		</div>
 		<div class="box">
 			<div class="shelf" role="group" aria-label="Choose a tape"><button type="button" id="pick1" aria-pressed="true"><b>Tape 1</b><span>Parking lot</span></button><button type="button" id="pick2" aria-pressed="false"><b>Tape 2</b><span>Weigh station</span></button><button type="button" id="pick3" aria-pressed="false"><b>Tape 3</b><span>Fishing pier</span></button><button type="button" id="pick4" aria-pressed="false"><b>Tape 4</b><span>Motel</span></button><button type="button" id="pick5" aria-pressed="false"><b>Tape 5</b><span>The lab</span></button></div>
+			<div id="creditTitle"></div>
 			<p data-tape="1">You came in before dawn to finish your unknown. The lamps in the lot are going out, one row at a time, and the rows are numbered in cm⁻¹. Something in the fog is absorbing them. Read its spectra and give it a name.</p>
 			<p data-tape="2" hidden>Your car has quit on a road through the pines. The rows of lamps out here are numbered, too, and there is something between the trees that you can only see some of the time. Up ahead are a truck scale and a row of pay phones. Read its spectra and give it a name.</p>
 			<p data-tape="3" hidden>You drove until the road ran out. The lamps on the pier are numbered, the sea is somewhere below you in the fog, and wet footprints are coming your way with nobody making them. You will only ever find what it leaves behind. Read that, and give it a name.</p>
@@ -161,6 +166,22 @@ canvas#view { position: absolute; inset: 0; width: 100%; height: 100%; display: 
 			<div class="rule"><span class="hand"><span data-tape="1">C₃H₅BrO₂</span><span data-tape="2" hidden>C₉H₁₀O</span><span data-tape="3" hidden>C₆H₁₄O</span><span data-tape="4" hidden>C₈H₁₁N</span><span data-tape="5" hidden>C₉H₁₀O₂, twice</span>, identified</span><small id="miss"></small></div>
 		</div>
 		<div class="box">
+			<div id="creditEnd"><div id="credit">
+				<h2 id="creditHead" hidden>Completion code</h2>
+				<p id="creditText"></p>
+				<button type="button" id="creditOpen" class="quiet" hidden>Get my completion code</button>
+				<form id="creditForm" hidden novalidate>
+					<label for="user">Type your D2L username, the one you sign in with. Not your email.</label>
+					<div class="ask-user"><input id="user" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="64" aria-describedby="userSay"><button>Show my code</button></div>
+					<p id="userSay" role="alert" hidden></p>
+				</form>
+				<div id="codeOut" role="status" hidden>
+					<p>Code for <b id="codeUser"></b>:</p>
+					<p id="codeVal"></p>
+					<button type="button" id="copy" class="quiet">Copy username and code</button>
+					<p>Enter your D2L username and this code in the Row 1710 assignment in D2L. The code only works with your username. Your username isn’t saved or sent anywhere.</p>
+				</div>
+			</div></div>
 			<div data-tape="1">
 			<h2>What was real</h2>
 			<ul>
@@ -175,7 +196,7 @@ canvas#view { position: absolute; inset: 0; width: 100%; height: 100%; display: 
 				<li>The infrared rows follow typical band positions, not one recorded spectrum, and the lamps exaggerate the contrast.</li>
 				<li>Splitting is spacing in frequency, not knocks in time. The marks on the glass are spread out, and the four small ones are drawn taller, so you can read them: 6.9 Hz is only 0.077 ppm at 90 MHz.</li>
 			</ul>
-			<p class="note">Mass and NMR data: SDBS (AIST, Japan), as listed for CAS 598-72-1 by <a href="https://www.chemicalbook.com/SpectrumEN_598-72-1_MS.htm" target="_blank" rel="noopener">ChemicalBook</a>. There is no completion code yet.</p>
+			<p class="note">Mass and NMR data: SDBS (AIST, Japan), as listed for CAS 598-72-1 by <a href="https://www.chemicalbook.com/SpectrumEN_598-72-1_MS.htm" target="_blank" rel="noopener">ChemicalBook</a>.</p>
 			</div>
 			<div data-tape="2" hidden>
 			<h2>What was real</h2>
@@ -194,7 +215,7 @@ canvas#view { position: absolute; inset: 0; width: 100%; height: 100%; display: 
 				<li>Carbons don’t ring one after another; a modern NMR records them all at once. How loud each phone rang was a choice: carbons with no H usually give shorter lines.</li>
 				<li>The marks on the trailer are spread out so you can read them. The real splitting is 8.2 Hz, only 0.02 ppm at 400 MHz.</li>
 			</ul>
-			<p class="note">Mass and ¹H NMR data: SDBS (AIST, Japan), as listed for CAS 122-00-9 by <a href="https://www.chemicalbook.com/SpectrumEN_122-00-9_MS.htm" target="_blank" rel="noopener">ChemicalBook</a>. ¹³C NMR: US patent 10,538,509, Example 25. Smell: <a href="https://m.chemicalbook.com/CASEN_122-00-9.htm" target="_blank" rel="noopener">ChemicalBook</a>. There is no completion code yet.</p>
+			<p class="note">Mass and ¹H NMR data: SDBS (AIST, Japan), as listed for CAS 122-00-9 by <a href="https://www.chemicalbook.com/SpectrumEN_122-00-9_MS.htm" target="_blank" rel="noopener">ChemicalBook</a>. ¹³C NMR: US patent 10,538,509, Example 25. Smell: <a href="https://m.chemicalbook.com/CASEN_122-00-9.htm" target="_blank" rel="noopener">ChemicalBook</a>.</p>
 			</div>
 			<div data-tape="3" hidden>
 			<h2>What was real</h2>
@@ -212,7 +233,7 @@ canvas#view { position: absolute; inset: 0; width: 100%; height: 100%; display: 
 				<li>A mass spectrometer counts a huge number of molecules at once. Nothing climbs.</li>
 				<li>The prints are spread out so you can count them. The real lines are about 0.08 ppm apart at 90 MHz.</li>
 			</ul>
-			<p class="note">Mass and ¹H NMR data: SDBS (AIST, Japan), as listed for CAS 77-74-7 by <a href="https://www.chemicalbook.com/SpectrumEN_77-74-7_MS.htm" target="_blank" rel="noopener">ChemicalBook</a>. There is no completion code yet.</p>
+			<p class="note">Mass and ¹H NMR data: SDBS (AIST, Japan), as listed for CAS 77-74-7 by <a href="https://www.chemicalbook.com/SpectrumEN_77-74-7_MS.htm" target="_blank" rel="noopener">ChemicalBook</a>.</p>
 			</div>
 			<div data-tape="4" hidden>
 			<h2>What was real</h2>
@@ -230,7 +251,7 @@ canvas#view { position: absolute; inset: 0; width: 100%; height: 100%; display: 
 				<li>The lines on the mirror are spread out so you can count them. The real ones are about 0.07 ppm apart at 90 MHz.</li>
 				<li>A mirror doesn’t make a second molecule. But a flask of this compound made without a chiral reagent or catalyst holds both forms, half and half.</li>
 			</ul>
-			<p class="note">Mass and ¹H NMR data: SDBS (AIST, Japan), as listed by ChemicalBook for the <a href="https://www.chemicalbook.com/SpectrumEN_2627-86-3_MS.htm" target="_blank" rel="noopener">S form</a> and the <a href="https://chemicalbook.com/SpectrumEN_3886-69-9_Raman.htm" target="_blank" rel="noopener">R form</a>. Rotation: <a href="https://www.sigmaaldrich.com/US/en/product/mm/807031" target="_blank" rel="noopener">Sigma-Aldrich</a>. There is no completion code yet.</p>
+			<p class="note">Mass and ¹H NMR data: SDBS (AIST, Japan), as listed by ChemicalBook for the <a href="https://www.chemicalbook.com/SpectrumEN_2627-86-3_MS.htm" target="_blank" rel="noopener">S form</a> and the <a href="https://chemicalbook.com/SpectrumEN_3886-69-9_Raman.htm" target="_blank" rel="noopener">R form</a>. Rotation: <a href="https://www.sigmaaldrich.com/US/en/product/mm/807031" target="_blank" rel="noopener">Sigma-Aldrich</a>.</p>
 			</div>
 			<div data-tape="5" hidden>
 			<h2>What was real</h2>
@@ -247,7 +268,7 @@ canvas#view { position: absolute; inset: 0; width: 100%; height: 100%; display: 
 				<li>The gap between the last two burners. The real lines are 0.05 ppm apart, so the burners were set a little wider.</li>
 				<li>Everything about the hoods.</li>
 			</ul>
-			<p class="note">Benzyl acetate: mass spectrum from <a href="https://github.com/MassBank/MassBank-data/blob/main/Fac_Eng_Univ_Tokyo/MSBNK-Fac_Eng_Univ_Tokyo-JP006899.txt" target="_blank" rel="noopener">MassBank JP006899</a> (University of Tokyo, CC BY-NC-SA), main peaks; ¹H NMR from <a href="https://doi.org/10.3390/molecules21091126" target="_blank" rel="noopener">Park et al., Molecules 2016, 21, 1126</a>. Methyl phenylacetate: SDBS (AIST, Japan), as listed by <a href="https://m.chemicalbook.com/SpectrumEN_101-41-7_1HNMR.htm" target="_blank" rel="noopener">ChemicalBook</a>. Smells: <a href="https://itech.dickinson.edu/chemistry/?p=428" target="_blank" rel="noopener">Dickinson College</a> and <a href="https://m.chemicalbook.com/CASEN_101-41-7.htm" target="_blank" rel="noopener">ChemicalBook</a>. There is no completion code yet.</p>
+			<p class="note">Benzyl acetate: mass spectrum from <a href="https://github.com/MassBank/MassBank-data/blob/main/Fac_Eng_Univ_Tokyo/MSBNK-Fac_Eng_Univ_Tokyo-JP006899.txt" target="_blank" rel="noopener">MassBank JP006899</a> (University of Tokyo, CC BY-NC-SA), main peaks; ¹H NMR from <a href="https://doi.org/10.3390/molecules21091126" target="_blank" rel="noopener">Park et al., Molecules 2016, 21, 1126</a>. Methyl phenylacetate: SDBS (AIST, Japan), as listed by <a href="https://m.chemicalbook.com/SpectrumEN_101-41-7_1HNMR.htm" target="_blank" rel="noopener">ChemicalBook</a>. Smells: <a href="https://itech.dickinson.edu/chemistry/?p=428" target="_blank" rel="noopener">Dickinson College</a> and <a href="https://m.chemicalbook.com/CASEN_101-41-7.htm" target="_blank" rel="noopener">ChemicalBook</a>.</p>
 			</div>
 			<button id="again" class="big">Play the tape again</button>
 			<button id="next" class="quiet">Play Tape 2</button>

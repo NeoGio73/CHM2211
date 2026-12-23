@@ -10,13 +10,14 @@ import { TAPE2 } from './chem2.js';
 import { TAPE3 } from './chem3.js';
 import { TAPE4 } from './chem4.js';
 import { TAPE5 } from './chem5.js';
+import { CREDIT, myCode, normalizeUser, progress } from './credit.js';
 import { tape2 } from './tape2.js';
 import { tape3 } from './tape3.js';
 import { tape4 } from './tape4.js';
 import { tape5 } from './tape5.js';
 
 const $ = id => document.getElementById( id ), clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp, ease = k => k * k * ( 3 - 2 * k );
-const dev = location.hash.startsWith( '#dev' ), N = 17; // rows of lamps, the same on every tape
+const dev = location.hash.startsWith( '#dev' ), saved = progress( dev ), N = 17; // rows of lamps, the same on every tape
 
 // the tape in the machine. #tape2 to #tape5 in the address opens that one
 const TAPES = { 1: TAPE1, 2: TAPE2, 3: TAPE3, 4: TAPE4, 5: TAPE5 }, STORY = { 2: tape2, 3: tape3, 4: tape4, 5: tape5 }, IDS = [ 1, 2, 3, 4, 5 ];
@@ -400,7 +401,8 @@ function finish() {
 
 	G.guide = null; G.guideRate = 0;
 	$( 'miss' ).textContent = G.misses === 0 ? 'No rewinds' : G.misses === 1 ? '1 rewind' : `${ G.misses } rewinds`;
-	$( 'end' ).hidden = false; $( 'again' ).focus( { preventScroll: true } ); $( 'end' ).scrollTop = 0;
+	saved.finish( T.id ); credit( 'creditEnd' ); $( 'next' ).textContent = `Play Tape ${ after() }`;
+	$( 'end' ).hidden = false; $( saved.all() && wide() ? 'user' : 'next' ).focus( { preventScroll: true } ); $( 'end' ).scrollTop = 0;
 
 }
 
@@ -619,7 +621,7 @@ stage.addEventListener( 'pointermove', e => { if ( ! drag || drag.id !== e.point
 for ( const n of [ 'pointerup', 'pointercancel' ] ) stage.addEventListener( n, () => { drag = null; } );
 addEventListener( 'keydown', e => {
 
-	if ( ! G.playing ) return;
+	if ( ! G.playing || e.target.id === 'user' ) return;
 	if ( e.code === 'Escape' ) { pause( ! G.paused ); return; }
 	if ( G.asking && /^Digit[1-5]$/.test( e.code ) ) { $( 'opt' + e.code[ 5 ] )?.click(); return; }
 	if ( G.asking && e.code === 'Backspace' && $( 'slot1' ) ) { for ( let i = 5; i; i -- ) if ( ! $( 'slot' + i ).disabled ) { $( 'slot' + i ).click(); break; } return; }
@@ -781,15 +783,36 @@ const A = { G, P, seen, wait, tween, until, say, goal, dim, place, gone, turnTo,
 	get W() { return W; }, get U() { return U; }, get T() { return T; }, get vis() { return vis; }, get ghost() { return ghost; }, get cam() { return cam; } };
 
 $( 'play' ).onclick = begin;
-const rewindTo = id => { location.hash = id > 1 ? `#tape${ id }` : ''; location.reload(); }, after = () => T.id % IDS.length + 1;
+const rewindTo = id => { location.hash = id > 1 ? `#tape${ id }` : ''; location.reload(); };
+// the next tape you haven't finished, or just the next one
+function after() { for ( let i = 1; i < IDS.length; i ++ ) { const n = ( T.id - 1 + i ) % IDS.length + 1; if ( ! saved.done.has( n ) ) return n; } return T.id % IDS.length + 1; }
 $( 'again' ).onclick = () => rewindTo( T.id ); $( 'next' ).onclick = () => rewindTo( after() );
 $( 'stay' ).onclick = () => { $( 'end' ).hidden = true; G.free = true; P.limit = [ 0, - 188, - 188, - 201, - 160, - 164 ][ T.id ]; P.back = 5; goal( [ '', 'The lot is yours', 'The road is yours', 'The pier is yours', 'The hall is yours', 'The lab is yours' ][ T.id ] ); refreshKeys(); };
+
+// ---------------------------------------------------------------- extra credit: all five tapes, one code
+
+function credit( where ) {
+
+	$( where ).append( $( 'credit' ) ); const all = saved.all(), n = saved.done.size, end = where === 'creditEnd', keep = saved.saves ? 'Use the same browser for all five.' : 'This browser isn’t keeping your progress. Finish all five in this tab without closing it.';
+	$( 'creditHead' ).hidden = ! ( all && end ); $( 'creditText' ).textContent = all ? `You finished all five tapes: ${ CREDIT.points } points of extra credit.` : `${ end ? `Tape ${ T.id } is finished. That’s ${ n } of 5.` : n ? `${ n } of 5 tapes finished.` : '' } Finish all five, in any order, for a completion code worth ${ CREDIT.points } points of extra credit. ${ keep }`.trim();
+	$( 'creditOpen' ).hidden = ! all || end; $( 'creditForm' ).hidden = ! ( all && end ); $( 'codeOut' ).hidden = $( 'userSay' ).hidden = true;
+
+}
+$( 'creditOpen' ).onclick = () => { $( 'creditOpen' ).hidden = true; $( 'creditForm' ).hidden = false; $( 'user' ).focus(); };
+$( 'user' ).oninput = () => { $( 'codeOut' ).hidden = $( 'userSay' ).hidden = true; };
+$( 'creditForm' ).onsubmit = e => {
+
+	e.preventDefault(); const u = normalizeUser( $( 'user' ).value ), bad = u.length < 2 ? 'Type your D2L username first.' : ''; $( 'userSay' ).textContent = bad; $( 'userSay' ).hidden = ! bad; $( 'codeOut' ).hidden = !! bad; if ( bad || ! saved.all() ) return;
+	$( 'codeUser' ).textContent = u; $( 'codeVal' ).textContent = myCode( u ); $( 'copy' ).textContent = 'Copy username and code'; $( 'codeOut' ).scrollIntoView( { block: 'nearest' } );
+
+};
+$( 'copy' ).onclick = async () => { let ok = true; try { await navigator.clipboard.writeText( `${ $( 'codeUser' ).textContent } ${ $( 'codeVal' ).textContent }` ); } catch { ok = false; } $( 'copy' ).textContent = ok ? 'Copied' : 'Couldn’t copy. Write it down, or select it.'; };
 
 // the title screen: the cassettes, and the place each one was filmed behind them
 function label() {
 
 	document.querySelectorAll( '[data-tape]' ).forEach( e => { e.hidden = + e.dataset.tape !== T.id; } );
-	for ( const n of IDS ) $( 'pick' + n ).setAttribute( 'aria-pressed', n === T.id );
+	for ( const n of IDS ) { const b = $( 'pick' + n ), d = saved.done.has( n ); b.setAttribute( 'aria-pressed', n === T.id ); b.classList.toggle( 'done', d ); if ( d && ! b.querySelector( '.vh' ) ) b.insertAdjacentHTML( 'beforeend', '<i class="vh">, finished</i>' ); } if ( ! G.playing ) credit( 'creditTitle' );
 	$( 'view' ).setAttribute( 'aria-label', [ '', 'Camcorder view of a foggy parking lot at night', 'Camcorder view of a foggy road through pine woods at night', 'Camcorder view of a fishing pier in sea fog at night', 'Camcorder view of a foggy motel hallway at night', 'Camcorder view of a foggy teaching laboratory at night' ][ T.id ] ); $( 'next' ).textContent = `Play Tape ${ after() }`;
 
 }

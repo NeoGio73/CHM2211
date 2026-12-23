@@ -75,6 +75,15 @@ All six orders of the pieces are real compounds. Each wrong one gets its own exp
 
 The spectrum is recorded on screen as the student goes. Each end screen lists what was real and what was fiction, with the source of the data.
 
+## Extra credit
+
+Finishing all five tapes, in any order, is worth **8 points, all or nothing**. The title screen puts a check mark on each finished tape. After the fifth one, the student types their **D2L username** (the name they log in to D2L with, not their email) and gets a completion code like `ROW-XXXX-XXXX`. To get credit, they enter the username and the code in the Row 1710 assignment in D2L; there is nothing to upload.
+
+- The browser remembers which tapes are finished, so all five have to be done in the same browser on the same device. Clearing the browser's data clears the check marks.
+- The code only works with that username, and it records the date. The username is used only in the browser to make the code: it is not saved or sent anywhere.
+- Wrong answers and rewinds don't lower the points. Lights-on mode counts the same.
+- Completion codes are checked with a private checker page kept by the instructor; it is not part of this repository.
+
 ## Controls
 
 | To do this | Computer | Phone |
@@ -95,7 +104,7 @@ The spectrum is recorded on screen as the student goes. Each end screen lists wh
 
 ## Status
 
-There is no completion code yet, and nothing the student does is recorded or sent anywhere.
+All five tapes are finished. Nothing the student does is sent anywhere.
 
 The infrared rows follow typical band positions, not recorded spectra. The mass spectra and NMR shifts are published data; the sources are in `chem.js`, `chem2.js`, `chem3.js`, `chem4.js` and `chem5.js`. In Tape 2, the heights of the ¹³C lines are illustrative. In Tape 3, the four ¹³C shifts are rounded, typical values, and the O–H signal was moved from about 1.5 ppm, where it overlaps the CH₂ signal, to 1.80 ppm. The end screen tells the student both. In Tape 4, the two mass spectra are the published ones for the S and R forms, measured separately; the gap between the two N–H bands is drawn cleaner than it would be in a real sample. In Tape 5, both compounds share one set of infrared rows, although their real C–O bands differ, and the last two burners stand a little farther apart than 0.05 ppm. The mass spectrum of benzyl acetate is from MassBank record MSBNK-Fac_Eng_Univ_Tokyo-JP006899 (CC BY-NC-SA); its main peaks are used here with credit.
 
@@ -113,6 +122,7 @@ The infrared rows follow typical band positions, not recorded spectra. The mass 
 | `pier.js` | Tape 3's sea, pier, depth gauge, buoys and prints |
 | `hall.js` | Tape 4's hallway, mirrors, elevator and television |
 | `lab.js` | Tape 5's lab: benches, fume hoods, chalkboard and burners |
+| `credit.js` | Which tapes are finished, and the completion code |
 | `shaders.js` | Lamp light, fog, wet asphalt and the camcorder look |
 | `audio.js` | All of the sound, made in the browser |
 

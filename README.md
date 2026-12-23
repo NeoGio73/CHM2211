@@ -30,7 +30,7 @@ How to present them, turn on phone votes and edit them: [lectures/README.md](lec
 | Structure from spectra (N–H bands, nitrogen rule, α cleavage, enantiomers) | [Row 1710, Tape 4: Motel](https://neogio73.github.io/CHM2211/row-1710/#tape4) | Horror game, about 9 minutes |
 | Structure from spectra (degrees of unsaturation, esters, building two isomers from their pieces) | [Row 1710, Tape 5: The lab](https://neogio73.github.io/CHM2211/row-1710/#tape5) | Horror game, about 9 minutes |
 
-What is in it, its controls and its options: [row-1710/README.md](row-1710/README.md).
+Finishing all five tapes of Row 1710 gives a completion code for 8 points of extra credit. What is in it, its controls and its options: [row-1710/README.md](row-1710/README.md).
 
 ## Exam 1 Unknown
 
