@@ -4,8 +4,8 @@
 
 import * as THREE from 'three';
 import * as S from './shaders.js';
-import { ROWS, MOL } from './chem.js';
-import { makeCar } from './cars.js';
+import { buildLot } from './lot.js';
+import { buildRoad } from './road.js';
 
 export const TIERS = {
 	ultra: { label: 'Ultra', h: 960, fog: 1.5, mir: 0.75, sides: 4, dpr: 2 },
@@ -15,11 +15,12 @@ export const TIERS = {
 };
 
 const V3 = ( x, y, z ) => new THREE.Vector3( x, y, z );
-export const paneX = ppm => ( 6 - ppm ) * 2.1;
+let renderer; // one for the page: changing tapes changes the scene, not the canvas
 
-export function createWorld( canvas ) {
+export function createWorld( canvas, T ) {
 
-	const renderer = new THREE.WebGLRenderer( { canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: false } );
+	const { ROWS, MOL, glass: GL } = T, road = T.id === 2;
+	renderer ||= new THREE.WebGLRenderer( { canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: false } );
 	renderer.autoClear = false; renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.toneMapping = THREE.NoToneMapping;
 	const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera( 60, 1, 0.1, 420 ), mirror = new THREE.PerspectiveCamera( 60, 1, 0.1, 420 );
 
@@ -31,7 +32,7 @@ export function createWorld( canvas ) {
 		uSides: { value: 4 }, uFloodP: { value: V3( 0, 6, - 122 ) }, uAmb: { value: new THREE.Color( 0.012, 0.010, 0.011 ) }, uAmbTop: { value: new THREE.Color( 0.006, 0.005, 0.009 ) },
 		uCamP: { value: V3( 0, 1.6, 0 ) }, uCamD: { value: V3( 0, 0, - 1 ) }
 	};
-	const mat = ( vert, frag, u = {}, o = {} ) => new THREE.ShaderMaterial( { vertexShader: vert, fragmentShader: frag, uniforms: { ...U, ...u }, ...o } );
+	const mat = ( vert, frag, u = {}, o = {} ) => new THREE.ShaderMaterial( { vertexShader: vert, fragmentShader: frag, uniforms: { ...U, ...u }, ...o, defines: { ...( road ? { ROAD: 1 } : {} ), ...o.defines } } );
 	const lit = ( color, { map, gloss = 0, grain = 0.35, cols = false, retro = false, side = THREE.FrontSide } = {} ) => mat( S.LIT_VERT, S.LIT_FRAG,
 		{ uColor: { value: new THREE.Color( ...color ) }, uGloss: { value: gloss }, uGrain: { value: grain }, uMap: { value: map || null }, uEmit: { value: new THREE.Color( 0, 0, 0 ) } }, { defines: { ...( map ? { MAP: 1 } : {} ), ...( cols ? { COLS: 1 } : {} ), ...( retro ? { RETRO: 1 } : {} ) }, side } );
 	const glow = ( color, k, map ) => mat( S.LIT_VERT, S.GLOW_FRAG, { uColor: { value: new THREE.Color( ...color ) }, uK: { value: k }, uMap: { value: map || null } }, { defines: map ? { MAP: 1 } : {} } );
@@ -57,10 +58,9 @@ export function createWorld( canvas ) {
 	const ground = mat( S.GROUND_VERT, S.GROUND_FRAG, { tMir: { value: null }, uMirM: { value: new THREE.Matrix4() }, tNum: { value: numbers }, uWet: { value: 1 } } );
 	const floor = add( new THREE.PlaneGeometry( 260, 460 ).rotateX( - Math.PI / 2 ), ground, 0, 0, - 120 );
 
-	// ---------------------------------------------------------------- lamp posts: four across, one row per wavenumber
+	// ---------------------------------------------------------------- shared parts for both places
 
-	const steel = lit( [ 0.13, 0.12, 0.11 ], { grain: 0.3 } ), conc = lit( [ 0.42, 0.40, 0.36 ], { grain: 0.6 } ), dummy = new THREE.Object3D();
-	const xs = [ - S.X_IN, S.X_IN, - S.X_OUT, S.X_OUT ], n = ROWS.length * 4;
+	const steel = lit( [ 0.13, 0.12, 0.11 ], { grain: 0.3 } ), conc = lit( [ 0.42, 0.40, 0.36 ], { grain: 0.6 } ), dummy = new THREE.Object3D(), rowZ = r => S.Z0 - r * S.DZ;
 	const inst = ( geo, m, count, place, rowOf ) => {
 
 		if ( rowOf ) geo.setAttribute( 'aRow', new THREE.InstancedBufferAttribute( new Float32Array( count ).map( ( _, i ) => rowOf( i ) ), 1 ) );
@@ -69,71 +69,37 @@ export function createWorld( canvas ) {
 		o.frustumCulled = false; scene.add( o ); return o;
 
 	};
-	const rowZ = r => S.Z0 - r * S.DZ, at = i => [ xs[ i % 4 ], rowZ( i >> 2 ) ];
-	inst( new THREE.CylinderGeometry( 0.065, 0.10, S.LAMP_H, 8 ), steel, n, ( d, i ) => { const [ x, z ] = at( i ); d.position.set( x, S.LAMP_H / 2, z ); } );
-	inst( new THREE.CylinderGeometry( 0.30, 0.33, 0.85, 14 ), conc, n, ( d, i ) => { const [ x, z ] = at( i ); d.position.set( x, 0.42, z ); } );
-	inst( box( 2.3, 0.07, 0.07 ), steel, n, ( d, i ) => { const [ x, z ] = at( i ); d.position.set( x, S.LAMP_H + 0.12, z ); } );
-	inst( box( 0.78, 0.13, 0.34 ), steel, n * 2, ( d, i ) => { const [ x, z ] = at( i >> 1 ); d.position.set( x + ( i & 1 ? 1 : - 1 ), S.LAMP_H + 0.14, z ); } );
-	inst( box( 0.66, 0.08, 0.27 ), glow( [ 1, 1, 1 ], 26 ), n * 2, ( d, i ) => { const [ x, z ] = at( i >> 1 ); d.position.set( x + ( i & 1 ? 1 : - 1 ), S.LAMP_H + 0.05, z ); }, i => i >> 3 );
-	// row signs on the inner posts
-	const signs = canvasTex( 256, 128 * ROWS.length, ( g, w, h ) => {
+	// a green sign on the post at each side of every row
+	function addSigns( x0, y, dz ) {
 
-		g.fillStyle = '#1b3a2c'; g.fillRect( 0, 0, w, h ); g.fillStyle = '#e9eee6'; g.textAlign = 'center'; g.textBaseline = 'middle';
-		ROWS.forEach( ( v, i ) => { g.strokeStyle = '#e9eee6'; g.lineWidth = 5; g.strokeRect( 7, 128 * i + 7, w - 14, 114 ); g.font = '700 74px "Arial Narrow", Arial, sans-serif'; g.fillText( v, w / 2, 128 * i + 52 ); g.font = '600 26px Arial, sans-serif'; g.fillText( 'cm⁻¹', w / 2, 128 * i + 100 ); } );
+		const signs = canvasTex( 256, 128 * ROWS.length, ( g, w, h ) => {
 
-	} );
-	for ( let i = 0; i < ROWS.length; i ++ ) for ( const x of [ - S.X_IN, S.X_IN ] ) {
+			g.fillStyle = '#1b3a2c'; g.fillRect( 0, 0, w, h ); g.fillStyle = '#e9eee6'; g.textAlign = 'center'; g.textBaseline = 'middle';
+			ROWS.forEach( ( v, i ) => { g.strokeStyle = '#e9eee6'; g.lineWidth = 5; g.strokeRect( 7, 128 * i + 7, w - 14, 114 ); g.font = '700 74px "Arial Narrow", Arial, sans-serif'; g.fillText( v, w / 2, 128 * i + 52 ); g.font = '600 26px Arial, sans-serif'; g.fillText( 'cm⁻¹', w / 2, 128 * i + 100 ); } );
 
-		const g = new THREE.PlaneGeometry( 0.95, 0.48 ), uv = g.attributes.uv; for ( let k = 0; k < 4; k ++ ) uv.setY( k, 1 - ( i + 1 - uv.getY( k ) ) / ROWS.length );
-		const m = add( g, signMat(), x + ( x < 0 ? 0.12 : - 0.12 ), 2.45, rowZ( i ) + 0.14 ); m.rotation.y = x < 0 ? 0.28 : - 0.28;
+		} ), m = lit( [ 0.95, 0.95, 0.95 ], { map: signs, grain: 0.2, retro: true } );
+		for ( let i = 0; i < ROWS.length; i ++ ) for ( const x of [ - x0, x0 ] ) {
+
+			const g = new THREE.PlaneGeometry( 0.95, 0.48 ), uv = g.attributes.uv; for ( let k = 0; k < 4; k ++ ) uv.setY( k, 1 - ( i + 1 - uv.getY( k ) ) / ROWS.length );
+			add( g, m, x, y, rowZ( i ) + dz ).rotation.y = x < 0 ? 0.28 : - 0.28;
+
+		}
 
 	}
-	function signMat() { return signMat.m ||= lit( [ 0.95, 0.95, 0.95 ], { map: signs, grain: 0.2, retro: true } ); }
 
-	// ---------------------------------------------------------------- parked cars
+	// ---------------------------------------------------------------- the place
 
-	const cars = [ [ 'sedan', - 12.3, - 25.5, [ 0.055, 0.075, 0.055 ] ], [ 'wagon', 12.3, - 46.5, [ 0.13, 0.035, 0.03 ] ], [ 'pickup', - 12.4, - 61.5, [ 0.10, 0.10, 0.09 ] ], [ 'sedan', 12.2, - 88.5, [ 0.035, 0.04, 0.05 ] ], [ 'wagon', - 12.3, - 103.5, [ 0.05, 0.075, 0.11 ] ], [ 'sedan', 12.4, - 133.5, [ 0.17, 0.165, 0.15 ] ], [ 'sedan', 13.0, - 13.5, [ 0.07, 0.05, 0.035 ] ] ].map( ( [ kind, x, z, c ], i ) => {
+	const paneX = ppm => ( GL.max / 2 - ppm ) * GL.w / GL.max, F = S.FRONT_Z;
+	const place = ( road ? buildRoad : buildLot )( { T, U, scene, lit, glow, mat, add, box, inst, canvasTex, rowZ, dummy, paneX, addSigns, steel, conc } ), { cars, stool, form, wallM, silRT } = place;
 
-		const car = makeCar( { lit, glow }, kind, c ); car.group.position.set( x, 0, z ); car.group.rotation.y = ( x < 0 ? Math.PI : 0 ) + Math.sin( i * 9.1 ) * 0.045; car.x = x; car.z = z; car.nose = x + ( x < 0 ? 2.4 : - 2.4 ); scene.add( car.group ); return car;
-
-	} );
-
-	// ---------------------------------------------------------------- the science building
-
-	const F = S.FRONT_Z, brick = lit( [ 0.30, 0.27, 0.25 ], { grain: 0.6 } );
-	add( box( 60, 13.7, 0.4 ), brick, 0, 6.85, F - 8 );
-	for ( const x of [ - 21.6, 21.6 ] ) add( box( 16.6, 13.7, 1.2 ), brick, x + Math.sign( x ) * 0.4, 6.85, F - 0.62 );
-	add( box( 46, 0.8, 5.4 ), lit( [ 0.24, 0.23, 0.22 ] ), 0, 3.75, F + 2 );
-	for ( const x of [ - 13.1, 13.1 ] ) add( box( 0.4, 3.4, 0.4 ), conc, x, 1.7, F + 4.2 );
-	const silRT = new THREE.WebGLRenderTarget( 256, 256, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter } );
-	const scale = canvasTex( 2048, 64, ( g, w, h ) => {
-
-		g.fillStyle = '#000'; g.fillRect( 0, 0, w, h ); g.fillStyle = '#fff'; g.textAlign = 'center'; g.font = '700 40px Arial, sans-serif'; g.textBaseline = 'middle';
-		for ( let m = 148; m <= 158; m ++ ) { const x = ( ( m - 153 ) * 3.8 + 22 ) / 44 * w; g.fillRect( x - 2, 50, 4, 14 ); if ( m % 2 === 0 ) g.fillText( ( m === 148 ? 'm/z ' : '' ) + m, x, 26 ); }
-
-	} );
-	const wallM = mat( S.LIT_VERT, S.WALL_FRAG, { tSil: { value: silRT.texture }, tScale: { value: scale }, uShadow: { value: 0 }, uGrow: { value: 1 }, uAb: { value: new THREE.Vector2( 1, 5.3 / 5.5 ) } } );
-	add( new THREE.PlaneGeometry( 44, 9.5 ), wallM, 0, 8.95, F + 0.05 );
-	const tubeM = glow( [ 0.82, 0.95, 1 ], 7 ); for ( let i = - 7; i <= 7; i ++ ) add( box( 0.12, 0.06, 3.6 ), tubeM, i * 3, 3.31, F + 2.3, - 1 );
-	const letters = canvasTex( 1024, 128, ( g, w, h ) => { g.fillStyle = '#000'; g.fillRect( 0, 0, w, h ); g.fillStyle = '#fff'; g.font = '700 104px "Arial Narrow", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText( 'S C I E N C E', w / 2, h / 2 + 4 ); } );
-	add( new THREE.PlaneGeometry( 5.6, 0.7 ), glow( [ 0.9, 0.97, 1 ], 5.5, letters ), 0, 3.75, F + 4.72, - 1 );
-	// inside the lobby
-	const inM = glow( [ 0.50, 0.60, 0.58 ], 0.62 ); add( new THREE.PlaneGeometry( 46, 3.4 ), inM, 0, 1.7, F - 7.2, - 1 );
-	add( new THREE.PlaneGeometry( 46, 7 ).rotateX( - Math.PI / 2 ), glow( [ 0.34, 0.40, 0.38 ], 0.5 ), 0, 0.03, F - 3.6, - 1 );
-	add( new THREE.PlaneGeometry( 46, 7 ).rotateX( Math.PI / 2 ), glow( [ 0.55, 0.62, 0.60 ], 0.5 ), 0, 3.36, F - 3.6, - 1 );
-	for ( const x of [ - 9, - 3, 3, 9 ] ) add( box( 1.3, 0.05, 4.4 ), glow( [ 0.86, 0.97, 1 ], 6 ), x, 3.32, F - 3.6, - 1 );
-	// glass front: 12 panes, one per ppm, from 12 on the left to 0 on the right
+	// what it knocks on: lobby glass or the side of a trailer, with one ppm scale across it
 	const marks = canvasTex( 4096, 536, ( g, w, h ) => { g.fillStyle = '#000'; g.fillRect( 0, 0, w, h ); }, { nomip: true } );
-	const glassMat = mat( S.LIT_VERT, S.GLASS_FRAG, { tMarks: { value: marks } }, { transparent: true, depthWrite: false } );
-	add( new THREE.PlaneGeometry( 25.2, 3.3 ), glassMat, 0, 1.7, F + 0.02 );
-	const mull = lit( [ 0.30, 0.31, 0.32 ], { grain: 0 } ); for ( const p of [ 12, 11, 9, 7, 5, 3, 1, 0 ] ) add( box( 0.07, 3.4, 0.12 ), mull, paneX( p ), 1.7, F + 0.08 ); // frames sit where this compound has no signal add( box( 25.4, 0.12, 0.14 ), mull, 0, 0.5, F + 0.08 );
-	const ppmTex = canvasTex( 2048, 40, ( g, w, h ) => { g.fillStyle = '#000'; g.fillRect( 0, 0, w, h ); g.fillStyle = '#fff'; g.font = '700 32px Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; for ( let p = 0; p <= 12; p ++ ) g.fillText( p, THREE.MathUtils.clamp( ( 12 - p ) / 12 * w, 20, w - 14 ), h / 2 + 2 ); g.fillText( 'δ, ppm', w * 0.542, h / 2 + 2 ); } );
-	add( new THREE.PlaneGeometry( 25.2, 0.48 ), glow( [ 0.9, 0.96, 1 ], 1.7, ppmTex ), 0, 0.23, F + 0.16, - 1 );
+	add( new THREE.PlaneGeometry( GL.w, GL.h ), mat( S.LIT_VERT, S.GLASS_FRAG, { tMarks: { value: marks } }, { transparent: true, depthWrite: false } ), 0, GL.y, F + 0.02 );
 
 	// a knock leaves a mark: x is chemical shift, height is intensity
 	function drawMark( ppm, height, width, wobble = 0 ) {
 
-		const { c, g } = marks.userData, x = ( 12 - ppm ) / 12 * c.width, base = c.height * 0.845, top = base - height * c.height * 0.62, w = width / 12 * c.width;
+		const { c, g } = marks.userData, x = ( GL.max - ppm ) / GL.max * c.width, base = c.height * 0.845, top = base - height * c.height * 0.62, w = width / GL.max * c.width;
 		const grd = g.createLinearGradient( 0, top, 0, base ); grd.addColorStop( 0, 'rgba(255,40,0,.95)' ); grd.addColorStop( 1, 'rgba(255,0,0,.95)' );
 		g.fillStyle = grd; g.beginPath(); g.moveTo( x - w, base );
 		if ( wobble ) for ( let i = 0; i <= 40; i ++ ) { const t = i / 40 * 2 - 1; g.lineTo( x + t * w, base - ( base - top ) * Math.exp( - t * t * 4.5 ) * ( 0.93 + 0.07 * Math.sin( i * 2.7 ) ) ); }
@@ -147,7 +113,7 @@ export function createWorld( canvas ) {
 	// numbers written with a fingertip in the condensation, above the signal
 	function writeOnGlass( ppm, text, height ) {
 
-		const { c, g } = marks.userData, x = ( 12 - ppm ) / 12 * c.width, y = c.height * ( 0.845 - 0.62 * height ) - 30;
+		const { c, g } = marks.userData, x = ( GL.max - ppm ) / GL.max * c.width, y = c.height * ( 0.845 - 0.62 * height ) - 30;
 		g.save(); g.translate( x, y ); g.rotate( - 0.05 ); g.font = '84px "Permanent Marker", "Comic Sans MS", cursive'; g.textAlign = 'center'; g.fillStyle = 'rgba(255,0,0,.95)'; g.fillText( text, 0, 0 );
 		const w = g.measureText( text ).width / 2; for ( let i = 0; i < 4; i ++ ) { g.fillStyle = 'rgba(200,0,0,.6)'; g.fillRect( - w * 0.8 + i * w * 0.52, - 6, 3.5, 12 + ( i * 29 + ppm * 70 ) % 34 ); } g.restore(); marks.needsUpdate = true;
 
@@ -156,49 +122,62 @@ export function createWorld( canvas ) {
 		g.strokeStyle = 'rgba(255,0,0,.8)'; g.lineWidth = 7; g.lineCap = 'round'; g.beginPath(); for ( let i = 0; i <= 160; i ++ ) g.lineTo( 30 + i / 160 * ( c.width - 60 ), c.height * 0.845 + Math.sin( i * 0.9 ) * 1.6 + Math.sin( i * 0.23 ) * 2.4 ); g.stroke(); // a baseline, drawn in one go
 		marks.needsUpdate = true; }
 
-	// ---------------------------------------------------------------- the lab stool
-
-	const stool = new THREE.Group(); {
-
-		const wood = lit( [ 0.34, 0.20, 0.10 ] ), leg = lit( [ 0.16, 0.16, 0.17 ], { gloss: 0.4 } );
-		const seat = new THREE.Mesh( new THREE.CylinderGeometry( 0.18, 0.18, 0.045, 22 ), wood ); seat.position.y = 0.72; stool.add( seat );
-		for ( let i = 0; i < 4; i ++ ) { const a = i * Math.PI / 2 + 0.6, l = new THREE.Mesh( new THREE.CylinderGeometry( 0.013, 0.015, 0.74, 6 ), leg ); l.position.set( Math.cos( a ) * 0.175, 0.35, Math.sin( a ) * 0.175 ); l.rotation.set( Math.sin( a ) * 0.13, 0, - Math.cos( a ) * 0.13, 'XYZ' ); l.rotation.x *= - 1; l.rotation.z *= - 1; stool.add( l ); }
-		const ring = new THREE.Mesh( new THREE.TorusGeometry( 0.185, 0.011, 6, 26 ).rotateX( Math.PI / 2 ), leg ); ring.position.y = 0.24; stool.add( ring ); stool.scale.setScalar( 1.25 );
-
-	}
-	const paper = canvasTex( 256, 340, ( g, w, h ) => { g.fillStyle = '#e8e6da'; g.fillRect( 0, 0, w, h ); g.fillStyle = '#222'; g.font = '700 25px Arial'; g.fillText( 'UNKNOWN REPORT', 18, 40 ); g.font = '19px Arial'; [ 'Name of compound:', 'IR:', 'MS:', '¹H NMR:' ].forEach( ( t, i ) => { g.fillText( t, 18, 92 + i * 62 ); g.fillRect( 18, 118 + i * 62, w - 36, 1.5 ); } ); } );
-	const form = new THREE.Mesh( new THREE.BoxGeometry( 0.23, 0.012, 0.31 ), lit( [ 0.95, 0.95, 0.95 ], { map: paper, grain: 0 } ) ); form.position.set( 0.02, 0.752, 0.02 ); form.rotation.y = 0.2; form.visible = false; stool.add( form );
-	scene.add( stool );
-
 	// ---------------------------------------------------------------- the visitor: a molecule, seen as an absence of light
 
-	const SC = 1.16, COL = { C: [ 0.10, 0.10, 0.11 ], H: [ 0.86, 0.86, 0.84 ], O: [ 0.80, 0.05, 0.04 ], Br: [ 0.42, 0.07, 0.03 ] }, RAD = { C: 0.27, H: 0.17, O: 0.25, Br: 0.40 };
+	const SC = MOL.scale, COL = { C: [ 0.10, 0.10, 0.11 ], H: [ 0.86, 0.86, 0.84 ], O: [ 0.80, 0.05, 0.04 ], Br: [ 0.42, 0.07, 0.03 ] }, RAD = { C: 0.27, H: 0.17, O: 0.25, Br: 0.40 }, SLAB = { C: 0.44, H: 0.07, O: 0.36 }; // slab: how a flat molecule looks in the dark, a tall sheet with a hole in it and thin limbs
 	const sph = new THREE.SphereGeometry( 1, 22, 16 ), cyl = new THREE.CylinderGeometry( 1, 1, 1, 8 );
 	const sticks = MOL.bonds.flatMap( b => b[ 2 ] === 2 ? [ [ ...b, - 1 ], [ ...b, 1 ] ] : [ [ ...b, 0 ] ] );
+	const limbs = MOL.flat ? MOL.bonds.filter( b => MOL.el[ b[ 1 ] ] === 'H' ) : [], taper = new THREE.CylinderGeometry( 0.10, 1, 1, 8 ).translate( 0, 0.5, 0 );
 	const col = ( geo, list ) => { const g = geo.clone(); g.setAttribute( 'aCol', new THREE.InstancedBufferAttribute( new Float32Array( list.flat() ), 3 ) ); return g; };
 	function makeVisitor() {
 
-		const v = { group: new THREE.Group(), reveal: { value: 0 }, sil: { value: 0 }, turn: [ 0, 0, 0 ], rate: [ 0.5, - 0.33, 0.7 ], alive: 1, face: true }, m = mat( S.LIT_VERT, S.VISITOR_FRAG, { uReveal: v.reveal, uSil: v.sil } );
-		v.balls = new THREE.InstancedMesh( col( sph, MOL.el.map( e => COL[ e ] ) ), m, MOL.el.length ); v.rods = new THREE.InstancedMesh( col( cyl, sticks.map( () => [ 0.34, 0.34, 0.36 ] ) ), m, sticks.length );
-		v.balls.frustumCulled = v.rods.frustumCulled = false; v.group.add( v.balls, v.rods ); v.group.visible = false; scene.add( v.group ); return v;
+		const v = { group: new THREE.Group(), reveal: { value: 0 }, sil: { value: 0 }, turn: [ 0, 0, 0 ], rate: [ 0.5, - 0.33, 0.7 ], alive: 1, face: true, edge: 0, low: null, off: ( MOL.pieces || [] ).map( () => null ) }, m = mat( S.LIT_VERT, S.VISITOR_FRAG, { uReveal: v.reveal, uSil: v.sil } );
+		v.balls = new THREE.InstancedMesh( col( sph, MOL.el.map( e => COL[ e ] ) ), m, MOL.el.length ); v.rods = new THREE.InstancedMesh( col( cyl, sticks.map( () => MOL.flat ? [ 0.17, 0.17, 0.19 ] : [ 0.34, 0.34, 0.36 ] ) ), m, sticks.length );
+		v.arms = new THREE.InstancedMesh( col( taper, limbs.length ? limbs.map( () => [ 0.17, 0.17, 0.19 ] ) : [ [ 0, 0, 0 ] ] ), m, Math.max( 1, limbs.length ) ); v.arms.visible = limbs.length > 0;
+		v.balls.frustumCulled = v.rods.frustumCulled = v.arms.frustumCulled = false; v.group.add( v.balls, v.rods, v.arms ); v.group.visible = false; scene.add( v.group ); return v;
 
 	}
 	const vis = makeVisitor(), ghost = makeVisitor(); // the second one is for things glimpsed far off
 
 	const P0 = MOL.xyz.map( p => V3( ...p ) ), P = P0.map( p => p.clone() ), ax = V3(), Y = V3( 0, 1, 0 ), mid = V3(), dir = V3(), off = V3();
+	const pieceOf = MOL.el.map( ( _, i ) => ( MOL.pieces || [] ).findIndex( p => p.includes( i ) ) );
+	// the plane of a double bond is set by another neighbor of its first atom
+	const refOf = MOL.bonds.map( ( [ a, b ] ) => { if ( MOL.ref[ a ] !== undefined ) return [ a, MOL.ref[ a ] ]; const q = MOL.bonds.find( q => q.includes( a ) && ! ( q[ 0 ] === a && q[ 1 ] === b ) ); return q ? [ a, q[ 0 ] === a ? q[ 1 ] : q[ 0 ] ] : [ a, b ]; } );
+	const stickRef = MOL.bonds.flatMap( ( b, i ) => b[ 2 ] === 2 ? [ refOf[ i ], refOf[ i ] ] : [ refOf[ i ] ] );
 	function pose( vis, dt ) {
 
 		P.forEach( ( p, i ) => p.copy( P0[ i ] ) );
 		MOL.rotors.forEach( ( r, i ) => { vis.turn[ i ] += dt * vis.rate[ i ] * vis.alive; ax.subVectors( P[ r.b ], P[ r.a ] ).normalize(); for ( const k of r.moves ) P[ k ].sub( P[ r.b ] ).applyAxisAngle( ax, vis.turn[ i ] ).add( P[ r.b ] ); } );
-		let low = 9; P.forEach( ( p, i ) => { low = Math.min( low, p.y * SC - RAD[ MOL.el[ i ] ] ); } );
-		P.forEach( ( p, i ) => { dummy.position.set( p.x * SC, p.y * SC - low, p.z * SC ); dummy.rotation.set( 0, 0, 0 ); dummy.scale.setScalar( RAD[ MOL.el[ i ] ] * ( MOL.el[ i ] === 'Br' ? 0.80 + 0.20 * vis.reveal.value : 0.52 + 0.48 * vis.reveal.value ) ); dummy.updateMatrix(); vis.balls.setMatrixAt( i, dummy.matrix ); } );
+		const loose = i => pieceOf[ i ] >= 0 && vis.off[ pieceOf[ i ] ]; // off: where a dropped piece has got to, in scene units, or null while it is attached
+		const r = vis.reveal.value, flat = MOL.flat, thin = flat ? THREE.MathUtils.lerp( 0.27, 1, r ) : 1, size = MOL.el.map( e => flat ? THREE.MathUtils.lerp( SLAB[ e ], RAD[ e ], r ) : RAD[ e ] * ( e === 'Br' ? 0.80 + 0.20 * r : 0.52 + 0.48 * r ) );
+		if ( flat && r < 1 ) {
+
+			// in the dark it is drawn out: taller, narrower, and its ring C–H bonds hang and twitch like arms
+			const d = 1 - r, T0 = U.uTime.value; MOL.bonds.forEach( ( [ a, b ], i ) => {
+
+				if ( MOL.el[ b ] !== 'H' ) return; dir.subVectors( P[ b ], P[ a ] );
+				if ( MOL.ring.includes( a ) ) { const up = P0[ a ].y > 0.7, tw = Math.sin( T0 * 1.3 + i * 2.1 ) * 0.10 + Math.sin( T0 * 7.1 + i * 4.7 ) * 0.03 * ( vis.nerve ?? 1 ); P[ b ].addScaledVector( dir, d * ( up ? 0.9 : 1.15 ) ); P[ b ].y -= d * ( up ? 1.75 : 1.7 ) * ( 1 + tw ); P[ b ].z *= 1 + d * tw * 0.5; }
+				else P[ b ].addScaledVector( dir, - d * 0.35 );
+
+			} );
+			P.forEach( p => { p.x *= 1 - 0.8 * d; p.y *= 1 + 0.14 * d; p.z *= 1 - 0.27 * d; } );
+
+		}
+		let low = 9; P.forEach( ( p, i ) => { if ( ! loose( i ) ) low = Math.min( low, p.y * SC - ( flat ? size[ i ] : RAD[ MOL.el[ i ] ] ) ); } );
+		vis.low = vis.low === null || dt === 0 || ! vis.off.some( o => o ) ? low : vis.low + ( low - vis.low ) * ( 1 - Math.exp( - dt * 5 ) ); low = vis.low; // when it loses a leg, it sinks
+		const at = ( p, i ) => { const o = loose( i ); return o ? off.set( p.x * SC + o.x, p.y * SC - low + o.y, p.z * SC + o.z ) : off.set( p.x * SC, p.y * SC - low, p.z * SC ); };
+		P.forEach( ( p, i ) => { const o = loose( i ), k = o?.gone ? 0 : size[ i ]; dummy.position.copy( at( p, i ) ); if ( o ) dummy.position.y = Math.max( dummy.position.y, k * 0.8 ); dummy.rotation.set( 0, 0, 0 ); dummy.scale.set( k * thin, k, k ); dummy.updateMatrix(); vis.balls.setMatrixAt( i, dummy.matrix ); } );
 		sticks.forEach( ( [ a, b, , side ], i ) => {
 
-			dir.subVectors( P[ b ], P[ a ] ); const L = dir.length() * SC; dir.normalize(); mid.addVectors( P[ a ], P[ b ] ).multiplyScalar( SC / 2 );
-			if ( side ) { off.crossVectors( dir, ax.subVectors( P[ 5 ], P[ 3 ] ).normalize() ).cross( dir ).normalize().multiplyScalar( 0.10 * side ); mid.add( off ); }
-			dummy.position.set( mid.x, mid.y - low, mid.z ); dummy.quaternion.setFromUnitVectors( Y, dir ); dummy.scale.set( side ? 0.055 : 0.085, L, side ? 0.055 : 0.085 ); dummy.updateMatrix(); vis.rods.setMatrixAt( i, dummy.matrix );
+			dir.subVectors( P[ b ], P[ a ] ); const L = dir.length() * SC, broken = pieceOf[ a ] !== pieceOf[ b ] && ( loose( a ) || loose( b ) ); dir.normalize(); mid.addVectors( P[ a ], P[ b ] ).multiplyScalar( 0.5 ); mid.copy( at( mid, a ) );
+			if ( side ) { const [ c, d ] = stickRef[ i ]; off.crossVectors( dir, ax.subVectors( P[ d ], P[ c ] ).normalize() ).cross( dir ).normalize().multiplyScalar( ( flat ? 0.105 * r : 0.10 ) * side ); mid.add( off ); }
+			let w = side ? 0.055 : 0.085, wx = w; if ( flat ) { w = wx = side ? 0.062 : 0.105; wx = THREE.MathUtils.lerp( 0.15, w, r ); w = THREE.MathUtils.lerp( MOL.el[ b ] === 'H' ? 0 : 0.36, w, r ); }
+			dummy.position.copy( mid ); dummy.quaternion.setFromUnitVectors( Y, dir ); if ( broken || loose( a )?.gone ) dummy.scale.setScalar( 0 ); else dummy.scale.set( wx, L, w ); dummy.updateMatrix(); vis.rods.setMatrixAt( i, dummy.matrix );
 
 		} );
+		// the limbs: C–H bonds as thin tapers, gone once you can see it properly
+		limbs.forEach( ( [ a, b ], i ) => { dir.subVectors( P[ b ], P[ a ] ); const L = dir.length() * SC, o = loose( a ); dir.normalize(); dummy.position.copy( at( P[ a ], a ) ); dummy.quaternion.setFromUnitVectors( Y, dir ); dummy.scale.set( 0.13 * ( 1 - r ), L, 0.26 * ( 1 - r ) ); if ( o?.gone || r > 0.98 ) dummy.scale.setScalar( 0 ); dummy.updateMatrix(); vis.arms.setMatrixAt( i, dummy.matrix ); } );
+		if ( limbs.length ) vis.arms.instanceMatrix.needsUpdate = true;
 		vis.balls.instanceMatrix.needsUpdate = vis.rods.instanceMatrix.needsUpdate = true;
 
 	}
@@ -238,14 +217,14 @@ export function createWorld( canvas ) {
 
 	function resize( w = cssW, h = cssH, key = tier ) {
 
-		cssW = w; cssH = h; tier = key; const T = TIERS[ key ], asp = w / h;
-		H = Math.min( T.h, Math.round( T.h * Math.min( 1, 1.5 / Math.max( asp, 0.1 ) + 0.15 ) ) ); W = Math.round( H * asp ); if ( asp < 1 ) { W = Math.round( T.h * 0.8 ); H = Math.round( W / asp ); }
+		cssW = w; cssH = h; tier = key; const Q = TIERS[ key ], asp = w / h;
+		H = Math.min( Q.h, Math.round( Q.h * Math.min( 1, 1.5 / Math.max( asp, 0.1 ) + 0.15 ) ) ); W = Math.round( H * asp ); if ( asp < 1 ) { W = Math.round( Q.h * 0.8 ); H = Math.round( W / asp ); }
 		if ( RT ) Object.values( RT ).flat().forEach( r => { r.depthTexture?.dispose(); r.dispose(); } );
-		RT = { main: withDepth( hf( W, H, { depthBuffer: true } ) ), fog: hf( W / T.fog, H / T.fog ), hdr: hf( W, H ), mirA: withDepth( hf( W * T.mir, H * T.mir, { depthBuffer: true } ) ), mirB: hf( W * T.mir, H * T.mir, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter } ),
+		RT = { main: withDepth( hf( W, H, { depthBuffer: true } ) ), fog: hf( W / Q.fog, H / Q.fog ), hdr: hf( W, H ), mirA: withDepth( hf( W * Q.mir, H * Q.mir, { depthBuffer: true } ) ), mirB: hf( W * Q.mir, H * Q.mir, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter } ),
 			ldr: hf( W, H, { type: THREE.UnsignedByteType } ), smear: hf( W / 3, 1 ), d: [], u: [] };
 		for ( let i = 1; i <= 5; i ++ ) { RT.d.push( hf( W >> i, H >> i ) ); RT.u.push( hf( W >> i, H >> i ) ); }
-		renderer.setPixelRatio( Math.min( devicePixelRatio || 1, T.dpr ) ); renderer.setSize( w, h, false );
-		U.uSides.value = T.sides;
+		renderer.setPixelRatio( Math.min( devicePixelRatio || 1, Q.dpr ) ); renderer.setSize( w, h, false );
+		U.uSides.value = road ? 2 : Q.sides;
 		camera.aspect = asp; camera.fov = asp > 1 ? THREE.MathUtils.radToDeg( 2 * Math.atan( Math.tan( THREE.MathUtils.degToRad( Math.min( 84, 62 * asp ** 0.55 ) / 2 ) ) / asp ) ) : 58; camera.updateProjectionMatrix(); base = camera.fov;
 
 	}
@@ -265,7 +244,7 @@ export function createWorld( canvas ) {
 		renderer.setClearColor( 0, 1 );
 
 		// the visitor's outline, for the shadows on the wall
-		if ( wallM.uniforms.uShadow.value > 0.001 ) {
+		if ( wallM && wallM.uniforms.uShadow.value > 0.001 ) {
 
 			const g = vis.group, p = g.position, shown = g.visible, sc = g.scale.x; g.visible = true; g.scale.setScalar( 1 ); g.updateMatrixWorld();
 			silCam.position.set( p.x, p.y, p.z + 20 ); silCam.updateMatrixWorld(); vis.sil.value = 1; g.removeFromParent(); quadScene.add( g ); quad.visible = false;
@@ -296,6 +275,15 @@ export function createWorld( canvas ) {
 
 	}
 
-	return { renderer, scene, camera, U, row, vis, ghost, double, torchAt, cars, stool, form, wall: wallM.uniforms, tape: M.tape.uniforms, post, osd, drawMark, writeOnGlass, clearMarks, resize, render, rowZ, get baseFov() { return base; }, get tier() { return tier; }, get size() { return [ W, H ]; } };
+	try { renderer.compile( scene, camera ); } catch { /* it will compile as it goes */ } // so that nothing stalls the first time it is seen
+
+	function dispose() {
+
+		if ( RT ) Object.values( RT ).flat().forEach( r => { r.depthTexture?.dispose(); r.dispose(); } ); silRT?.dispose();
+		scene.traverse( o => { o.geometry?.dispose(); const m = o.material; if ( m ) { for ( const u of Object.values( m.uniforms ) ) if ( u.value?.isTexture ) u.value.dispose(); m.dispose(); } if ( o.isInstancedMesh ) o.dispose(); } ); Object.values( M ).forEach( m => m.dispose() ); osd.dispose(); quad.geometry.dispose();
+
+	}
+
+	return { renderer, scene, camera, U, row, vis, ghost, double, torchAt, cars, stool, form, wall: wallM?.uniforms, place, paneX, dispose, tape: M.tape.uniforms, post, osd, drawMark, writeOnGlass, clearMarks, resize, render, rowZ, get baseFov() { return base; }, get tier() { return tier; }, get size() { return [ W, H ]; } };
 
 }

@@ -11,7 +11,15 @@ uniform float uLampI, uSigma, uTime, uFlood, uLobby, uTorch;
 uniform int uSides;
 uniform vec3 uFloodP, uAmb, uAmbTop, uCamP, uCamD;
 const vec3 SODIUM = vec3(1.0, 0.375, 0.055), EMBER = vec3(1.0, 0.17, 0.02), COLD = vec3(0.80, 0.94, 1.0), HALIDE = vec3(1.0, 0.97, 0.88);
+#ifdef ROAD
+#define LOBX 5.2
+#define LOBY 2.7
+float sideX(int s){ return s==0 ? -5.2 : 5.2; }
+#else
+#define LOBX 8.5
+#define LOBY 2.3
 float sideX(int s){ return s==0 ? -${ X_IN.toFixed( 1 ) } : s==1 ? ${ X_IN.toFixed( 1 ) } : s==2 ? -${ X_OUT.toFixed( 1 ) } : ${ X_OUT.toFixed( 1 ) }; }
+#endif
 vec3 lampAt(int r,int s){ return vec3(sideX(s), ${ LAMP_H.toFixed( 1 ) }, ${ Z0.toFixed( 1 ) } - float(r)*${ DZ.toFixed( 1 ) }); }
 float h11(float p){ p=fract(p*.1031); p*=p+33.33; return fract(p*(p+p)); }
 float h21(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
@@ -57,7 +65,7 @@ vec3 surfaceLight(vec3 P, vec3 N, vec3 V, float gloss, out vec3 spec){
 	c+=HALIDE*uFlood*max(dot(N,L),0.)*exp(-uSigma*.6*d)/d2;
 	if(gloss>0.) spec+=HALIDE*uFlood*pow(max(dot(N,normalize(L+V)),0.),90.)*gloss*10./d2;
 	for(int i=-1;i<=1;i++){
-		L=vec3(float(i)*8.5,2.3,${ ( FRONT_Z + 0.6 ).toFixed( 1 ) })-P; d2=dot(L,L); d=sqrt(d2); L/=d;
+		L=vec3(float(i)*LOBX,LOBY,${ ( FRONT_Z + 0.6 ).toFixed( 1 ) })-P; d2=dot(L,L); d=sqrt(d2); L/=d;
 		c+=COLD*uLobby*34.*max((dot(N,L)+.2)/1.2,0.)*exp(-uSigma*d)/max(d2,2.);
 	}
 	L=uCamP+vec3(.12,.16,0.)-P; d2=dot(L,L); d=sqrt(d2); L/=d;
@@ -86,7 +94,7 @@ vec3 fogLight(vec3 ro, vec3 rd, float t0, float t1){
 	float g=.00068;
 	vec3 c=(EMBER*(a-b)*.40+SODIUM*b)*uLampI*g*.86;
 	if(uFlood>0.) c+=HALIDE*uFlood*g*2.4*scat(ro,rd,t0,t1,uFloodP,0.)*(.07+.93*pow(max(dot(rd,normalize(uFloodP-ro)),0.),3.));
-	for(int i=-1;i<=1;i++) c+=COLD*uLobby*34.*g*scat(ro,rd,t0,t1,vec3(float(i)*8.5,2.6,${ ( FRONT_Z + 0.9 ).toFixed( 1 ) }),0.);
+	for(int i=-1;i<=1;i++) c+=COLD*uLobby*34.*g*scat(ro,rd,t0,t1,vec3(float(i)*LOBX,LOBY+.3,${ ( FRONT_Z + 0.9 ).toFixed( 1 ) }),0.);
 	// slow drifting banks
 	vec3 w=vec3(uTime*.35,uTime*.05,uTime*.12);
 	float n=n3((ro+rd*min(t1,7.))*.21+w)*.34+n3((ro+rd*min(t1,20.))*.12+w*.8)*.36+n3((ro+rd*min(t1,44.))*.07+w*.6)*.30;
@@ -206,7 +214,8 @@ void main(){
 	#ifdef USE_INSTANCING
 	m=m*instanceMatrix;
 	#endif
-	vec4 w=m*vec4(position,1.); vP=w.xyz; vN=normalize(mat3(m)*normal); vUv=uv; vRow=aRow; vC=aCol;
+	vec4 w=m*vec4(position,1.); vP=w.xyz; mat3 q=mat3(m); vN=q*(normal/max(vec3(dot(q[0],q[0]),dot(q[1],q[1]),dot(q[2],q[2])),vec3(1e-9))); vN/=max(length(vN),1e-9); // right for stretched parts too
+	 vUv=uv; vRow=aRow; vC=aCol;
 	gl_Position=projectionMatrix*viewMatrix*w;
 }`;
 export const LIT_FRAG = LIGHTS + SURFACE + /* glsl */`
@@ -215,7 +224,7 @@ varying vec3 vP,vN,vC; varying vec2 vUv; uniform vec3 uColor,uEmit; uniform floa
 uniform sampler2D uMap;
 #endif
 void main(){
-	vec3 N=normalize(vN)*(gl_FrontFacing?1.:-1.), V=normalize(cameraPosition-vP), sp; vec3 a=uColor;
+	vec3 V=normalize(cameraPosition-vP), N=(dot(vN,vN)>1e-6?normalize(vN):V)*(gl_FrontFacing?1.:-1.), sp; vec3 a=uColor;
 	if(uGloss>.7) N=normalize(N+(vec3(n2(vP.xy*46.+vP.z*31.),n2(vP.zy*46.),n2(vP.xz*46.))-.5)*.16);
 	#ifdef COLS
 	a*=vC;
@@ -228,7 +237,7 @@ void main(){
 	#ifdef RETRO
 	L=max(L,SODIUM*uRow[int(clamp((-12.-vP.z)/9.+.5,0.,16.))]*2.6)+HALIDE*uTorch*max(dot(-V,-uCamD),0.)*smoothstep(26.,6.,length(cameraPosition-vP))*.35;
 	#endif
-	if(uGloss>0.){ vec3 q=reflect(-V,N); float fr=.05+.95*pow(1.-max(dot(N,V),0.),4.), rl=rowNear(vP.z);
+	if(uGloss>0.){ vec3 q=reflect(-V,N); float fr=.05+.95*pow(clamp(1.-dot(N,V),0.,1.),4.), rl=rowNear(vP.z);
 		sp+=uGloss*fr*(SODIUM*rl*uLampI*.0011*smoothstep(-.35,.45,q.y)*(1.-.5*smoothstep(.5,1.,q.y))+(uAmb+uAmbTop)*2.2+COLD*uLobby*.35*smoothstep(-150.,-190.,vP.z)*max(-q.z,0.)); }
 	gl_FragColor=vec4(a*.318*L+sp+uEmit,1.);
 }`;
@@ -255,24 +264,36 @@ void main(){
 	float wet=smoothstep(.44,.60,big*.72+mid*.30)*uWet;
 	float al=.050+.030*mid+.040*(fine-.5)*fade;
 	// paint: lane edges, stalls, and the row numbers
-	float ax=abs(p.x), worn=smoothstep(.26,.52,mid*.6+fine*.4), paint=0.;
+	float ax=abs(p.x), worn=smoothstep(.26,.52,mid*.6+fine*.4), paint=0., dirt=0.; vec3 tint=vec3(1.,.98,.95);
+	#ifdef ROAD
+	// two lanes, sand and pine needles past the edge, and paved again at the weigh station
+	float apron=smoothstep(-152.,-160.,p.y)*(1.-smoothstep(15.,17.,ax+mid*2.));
+	dirt=smoothstep(4.35,4.85,ax+(mid-.5)*1.1)*(1.-apron);
+	paint=max(step(abs(ax-3.85),.06),step(abs(ax-.13),.05)*step(-200.,p.y));
+	if(p.y<-174.5&&p.y>-190.) paint=0.;
+	if(ax<.3) tint=mix(tint,vec3(1.,.70,.16),paint);
+	al=mix(al,.026+.050*mid+.055*(gr-.4)*fade+.03*fine,dirt); tint=mix(tint,vec3(.95,.76,.52),dirt); wet*=1.-dirt*.9;
+	#else
 	paint=max(paint,step(abs(ax-4.6),.07));
 	paint=max(paint,step(9.6,ax)*step(ax,15.)*step(abs(mod(p.y,3.)-1.5),.06));
 	paint=max(paint,step(abs(ax-15.),.06));
+	#endif
 	float fr=(${ Z0.toFixed( 1 ) }-p.y)/${ DZ.toFixed( 1 ) }; float ri=floor(fr+.5); float dz=(fr-ri)*${ DZ.toFixed( 1 ) }; // metres past the row
-	if(ri>=0. && ri<float(ROWS) && abs(dz)<1.7 && ax<3.6){ vec2 q=vec2(p.x/7.2+.5,(ri+.5-dz/3.4)/float(ROWS)); paint=max(paint,texture2D(tNum,vec2(q.x,1.-q.y)).r); }
+	if(ri>=0. && ri<float(ROWS) && abs(dz)<1.7 && ax<3.6){ vec2 q=vec2(p.x/7.2+.5,(ri+.5-dz/3.4)/float(ROWS)); float t=texture2D(tNum,vec2(q.x,1.-q.y)).r; paint=max(ax<.4?paint*step(1.2,abs(dz)):paint,t); if(t>.4) tint=vec3(1.,.98,.95); }
+	#ifndef ROAD
 	if(p.y<${ ( FRONT_Z + 7 ).toFixed( 1 ) }) { al=.12+.03*mid; paint=0.; }
+	#endif
 	paint*=.35+.65*worn; wet*=1.-paint*.85; al=mix(al,.40,paint);
 	al*=mix(1.,.42,wet*.9);
 	vec3 V=normalize(cameraPosition-vP), sp;
-	vec2 bump=vec2(fine-.5,gr-.5)*fade; vec3 N=normalize(vec3(bump.x*.35*(1.-wet),1.,bump.y*.35*(1.-wet)));
-	vec3 c=vec3(al)*vec3(1.,.98,.95)*.318*surfaceLight(vP,N,V,0.,sp);
+	vec2 bump=vec2(fine-.5,gr-.5)*fade; vec3 N=normalize(vec3(bump.x*(.35+dirt*1.2)*(1.-wet),1.,bump.y*(.35+dirt*1.2)*(1.-wet)));
+	vec3 c=vec3(al)*tint*.318*surfaceLight(vP,N,V,0.,sp);
 	// what the wet surface shows of the lot
 	vec2 uv=vM.xy/vM.w; float rip=(n2(p*2.2+uTime*.25)-.5)*wet+(mid-.5)*(1.-wet)*1.6;
 	uv.x+=rip*.010; float spread=mix(.050,.007,wet), lod=mix(3.6,.4,wet); vec3 m=vec3(0.); float w=0.;
 	for(int i=-3;i<=3;i++){ float k=1.-abs(float(i))/4.; m+=textureLod(tMir,uv+vec2((h21(p*9.+float(i))-.5)*.006*(1.-wet),(float(i)+bump.x)*spread*.5+rip*.02),lod).rgb*k; w+=k; }
-	float fz=.03+.97*pow(1.-max(V.y,0.),4.2);
-	c+=m/w*fz*mix(.34,1.,wet)*(1.-.75*paint);
+	float fz=.03+.97*pow(clamp(1.-V.y,0.,1.),4.2);
+	c+=m/w*fz*mix(.34,1.,wet)*(1.-.75*paint)*(1.-.93*dirt);
 	gl_FragColor=vec4(min(c,vec3(40.)),1.);
 }`;
 
@@ -296,7 +317,15 @@ void main(){
 	float n=fbm(vP.xy*vec2(1.4,1.0)), top=smoothstep(0.,1.2,vP.y);
 	float frost=.62+.22*n; vec4 mk=texture2D(tMarks,vUv); frost=mix(frost,.10,mk.g);
 	vec3 c=COLD*uLobby*(.44+.16*top)*(.7+.5*n);
+	#ifdef ROAD
+	float sx=abs(mod(vP.x+.89,1.7778)-.889), strap=smoothstep(.045,.02,sx); frost=min(.93,.80+.14*n); frost=mix(frost,.30,mk.g);
+	c=vec3(.93,.98,.94)*uLobby*(.36+.20*top)*(.72+.42*n)*(1.-.10*smoothstep(.0,.5,sx)); c*=1.-.72*strap; c*=1.-.35*smoothstep(1.9,1.2,vP.y)*n;
+	#endif
+	#ifdef ROAD
+	float a=frost*.24;
+	#else
 	float a=frost*.50;
+	#endif
 	c=mix(c,vec3(.006,.010,.012),mk.r*.96); a=max(a,mk.r*.97);
 	gl_FragColor=vec4(c,a);
 }`;
@@ -305,8 +334,8 @@ export const VISITOR_FRAG = LIGHTS + SURFACE + /* glsl */`
 varying vec3 vP,vN,vC; uniform float uReveal,uSil;
 void main(){
 	if(uSil>.5){ gl_FragColor=vec4(1.); return; }
-	vec3 N=normalize(vN), V=normalize(cameraPosition-vP), sp; vec3 c=vC*.318*surfaceLight(vP,N,V,.35,sp)*2.9+vC*.22+sp;
-	float rim=pow(1.-max(dot(N,V),0.),3.); c+=vec3(.28,.36,.5)*rim*.18;
+	vec3 V=normalize(cameraPosition-vP), N=dot(vN,vN)>1e-6?normalize(vN):V, sp; vec3 c=vC*.318*surfaceLight(vP,N,V,.35,sp)*2.9+vC*.22+sp;
+	float rim=pow(clamp(1.-dot(N,V),0.,1.),3.); c+=vec3(.28,.36,.5)*rim*.18;
 	vec3 L=uCamP+vec3(.10,.14,0.)-vP; float d2=dot(L,L); L/=sqrt(d2); float eye=step(.2,vC.r)*step(vC.r,.6)*step(vC.g,.1);
 	float hl=pow(max(dot(N,normalize(L+V)),0.),420.)*eye, wet=pow(max(dot(N,normalize(L+V+vec3(.5,.6,0.))),0.),26.);
 	vec3 dark=vec3(.0010)+HALIDE*uTorch*((rim*.026+wet*.022)/max(d2,2.5)+hl*.26/sqrt(max(d2,2.)));

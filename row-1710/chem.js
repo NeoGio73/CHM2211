@@ -1,4 +1,4 @@
-// All the chemistry in one file: the rows, the spectra, the questions and the molecule.
+// The chemistry of Tape 1, and the two helpers both tapes use. Tape 2 is in chem2.js.
 // Unknown for this tape: 2-bromopropanoic acid, C3H5BrO2.
 //
 // Mass spectrum (EI, 75 eV): m/z 152 (5.5% of base peak) and 154 (5.3%). SDBS MS-NW-8494, as listed by ChemicalBook.
@@ -6,7 +6,7 @@
 // IR: drawn from typical band positions for a neat (hydrogen-bonded) alpha-halo acid. NOT a recorded spectrum.
 
 // one row of lamps per wavenumber, in cm^-1, in the order you walk past them
-export const ROWS = [ 3800, 3500, 3300, 3100, 2900, 2700, 2500, 2300, 2100, 1900, 1800, 1710, 1600, 1450, 1200, 1000, 800 ];
+const ROWS = [ 3800, 3500, 3300, 3100, 2900, 2700, 2500, 2300, 2100, 1900, 1800, 1710, 1600, 1450, 1200, 1000, 800 ];
 
 // [ center cm^-1, width at half height cm^-1, absorbance ]
 const BANDS = [
@@ -16,26 +16,25 @@ const BANDS = [
 ];
 
 // percent transmittance as a fraction, 0 to 1
-export function transmittance( v ) {
+export const spectrum = bands => v => {
 
 	let a = 0.02;
-	for ( const [ c, w, h ] of BANDS ) { const x = ( v - c ) / ( w / 2.3548 ); a += h * Math.exp( - x * x / 2 ); }
+	for ( const [ c, w, h ] of bands ) { const x = ( v - c ) / ( w / 2.3548 ); a += h * Math.exp( - x * x / 2 ); }
 	return 10 ** ( - a );
 
-}
+};
+const transmittance = spectrum( BANDS );
 
-export const ROW_T = ROWS.map( transmittance );
-
-export const MASS = [ { mz: 152, rel: 5.5 }, { mz: 154, rel: 5.3 } ];
+const MASS = [ { mz: 152, rel: 5.5 }, { mz: 154, rel: 5.3 } ];
 
 // knocks on the lobby glass. lines: relative heights inside the signal. H: number of protons.
-export const PROTONS = [
+const PROTONS = [
 	{ id: 'acid', ppm: 11.50, H: 1, lines: [ 1 ], broad: true, says: '1 slow knock, dull and wide' },
 	{ id: 'quartet', ppm: 4.41, H: 1, lines: [ 1, 3, 3, 1 ], says: '4 knocks: soft, loud, loud, soft' },
 	{ id: 'doublet', ppm: 1.86, H: 3, lines: [ 1, 1 ], says: '2 knocks, equal and much harder' }
 ];
 
-export const QUESTIONS = {
+const QUESTIONS = {
 	oh: {
 		reading: 'Infrared, 4000 to 2300 cm⁻¹',
 		q: 'Five rows dimmed together, from 3300 down to 2500 cm⁻¹. No edges, just one wide, slow dark. Which bond absorbs like that?',
@@ -85,8 +84,8 @@ export const QUESTIONS = {
 
 // skeletal drawings: points in a small grid, bonds [i, j, order], labels by atom
 const Z = 24;
-const pt = ( ...a ) => a.map( ( [ x, y ] ) => [ 14 + x * Z * 0.87, 40 + y * Z * 0.5 ] );
-export const NAMES = [
+export const pt = ( ...a ) => a.map( ( [ x, y ] ) => [ 14 + x * Z * 0.87, 40 + y * Z * 0.5 ] );
+const NAMES = [
 	{ id: 'b', name: '3-Bromopropanoic acid', p: pt( [ 0, 0 ], [ 1, 1 ], [ 2, 0 ], [ 3, 1 ], [ 4, 0 ], [ 3, 3 ] ), b: [ [ 0, 1 ], [ 1, 2 ], [ 2, 3 ], [ 3, 4 ], [ 3, 5, 2 ] ], l: { 0: 'Br', 4: 'OH', 5: 'O' },
 		no: 'Right formula, right IR, right two shadows. But its two CH₂ groups give two triplets, and you heard four knocks and two.' },
 	{ id: 'c', name: 'Methyl bromoacetate', p: pt( [ 0, 0 ], [ 1, 1 ], [ 2, 0 ], [ 3, 1 ], [ 4, 0 ], [ 2, - 2 ] ), b: [ [ 0, 1 ], [ 1, 2 ], [ 2, 3 ], [ 3, 4 ], [ 2, 5, 2 ] ], l: { 0: 'Br', 3: 'O', 5: 'O' },
@@ -96,30 +95,39 @@ export const NAMES = [
 		no: 'It would knock the same way. But chlorine’s shadows are 3 to 1, at m/z 108 and 110. Yours were equal, at 152 and 154.' }
 ];
 
+// bond orders: 1, 2 (two even lines), or 'r' (a double bond inside a ring: the second line is on the ring's side)
 export function structureSVG( m ) {
 
-	const r = i => m.l[ i ] ? ( m.l[ i ].length > 1 ? 11 : 9 ) : 0;
+	const r = i => m.l[ i ] ? ( m.l[ i ].length > 1 ? 11 : 9 ) : 0, x = m.p.map( p => p[ 0 ] ), y = m.p.map( p => p[ 1 ] ), lo = Math.min( ...x ) - 14, w = Math.max( 112, Math.max( ...x ) + 18 - lo ), top = Math.min( 0, Math.min( ...y ) - 14 ), h = Math.max( 88, Math.max( ...y ) + 14 - top );
+	const mid = m.ring ? [ 0, 1 ].map( k => m.ring.reduce( ( s, i ) => s + m.p[ i ][ k ], 0 ) / m.ring.length ) : [ 0, 0 ];
 	let s = '';
 	for ( const [ i, j, n = 1 ] of m.b ) {
 
-		const [ x0, y0 ] = m.p[ i ], [ x1, y1 ] = m.p[ j ], d = Math.hypot( x1 - x0, y1 - y0 ), ux = ( x1 - x0 ) / d, uy = ( y1 - y0 ) / d;
-		for ( const o of n === 2 ? [ - 2.6, 2.6 ] : [ 0 ] )
-			s += `<path d="M${ ( x0 + ux * r( i ) - uy * o ).toFixed( 1 ) } ${ ( y0 + uy * r( i ) + ux * o ).toFixed( 1 ) }L${ ( x1 - ux * r( j ) - uy * o ).toFixed( 1 ) } ${ ( y1 - uy * r( j ) + ux * o ).toFixed( 1 ) }"/>`;
+		const [ x0, y0 ] = m.p[ i ], [ x1, y1 ] = m.p[ j ], d = Math.hypot( x1 - x0, y1 - y0 ), ux = ( x1 - x0 ) / d, uy = ( y1 - y0 ) / d, side = Math.sign( ( mid[ 0 ] - x0 ) * - uy + ( mid[ 1 ] - y0 ) * ux );
+		for ( const [ o, cut ] of n === 2 ? [ [ - 2.6, 0 ], [ 2.6, 0 ] ] : n === 'r' ? [ [ 0, 0 ], [ 4.6 * side, 3.4 ] ] : [ [ 0, 0 ] ] )
+			s += `<path d="M${ ( x0 + ux * ( r( i ) + cut ) - uy * o ).toFixed( 1 ) } ${ ( y0 + uy * ( r( i ) + cut ) + ux * o ).toFixed( 1 ) }L${ ( x1 - ux * ( r( j ) + cut ) - uy * o ).toFixed( 1 ) } ${ ( y1 - uy * ( r( j ) + cut ) + ux * o ).toFixed( 1 ) }"/>`;
 
 	}
 
 	let t = '';
 	for ( const i in m.l ) t += `<text x="${ m.p[ i ][ 0 ].toFixed( 1 ) }" y="${ ( m.p[ i ][ 1 ] + 5 ).toFixed( 1 ) }" text-anchor="${ m.l[ i ] === 'OH' ? 'start' : 'middle' }" ${ m.l[ i ] === 'OH' ? 'dx="-6"' : '' }>${ m.l[ i ] }</text>`;
-	return `<svg viewBox="0 0 112 88" width="112" height="88" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">${ s }</g><g fill="currentColor" font-size="14" font-weight="700">${ t }</g></svg>`;
+	return `<svg viewBox="${ lo.toFixed( 1 ) } ${ top.toFixed( 1 ) } ${ w.toFixed( 1 ) } ${ h.toFixed( 1 ) }" width="${ w.toFixed( 0 ) }" height="${ h.toFixed( 0 ) }" style="max-width:100%" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">${ s }</g><g fill="currentColor" font-size="14" font-weight="700">${ t }</g></svg>`;
 
 }
 
 // 3D shape of 2-bromopropanoic acid (MMFF94 geometry, in angstroms, long axis vertical)
-export const MOL = {
+const MOL = {
+	scale: 1.16, ref: { 3: 5 }, // ref: which neighbor sets the plane of a double bond
 	el: [ 'C', 'C', 'Br', 'C', 'O', 'O', 'H', 'H', 'H', 'H', 'H' ],
 	xyz: [ [ - 0.54, - 1.242, 0.195 ], [ 0.473, - 0.29, - 0.407 ], [ 2.277, - 0.914, 0.01 ], [ 0.303, 1.11, 0.135 ], [ 0.92, 1.666, 1.027 ], [ - 0.709, 1.765, - 0.48 ],
 		[ - 0.465, - 1.272, 1.289 ], [ - 0.4, - 2.262, - 0.179 ], [ - 1.56, - 0.93, - 0.052 ], [ 0.422, - 0.273, - 1.499 ], [ - 0.72, 2.642, - 0.039 ] ],
 	bonds: [ [ 0, 1, 1 ], [ 1, 2, 1 ], [ 1, 3, 1 ], [ 3, 4, 2 ], [ 3, 5, 1 ], [ 0, 6, 1 ], [ 0, 7, 1 ], [ 0, 8, 1 ], [ 1, 9, 1 ], [ 5, 10, 1 ] ],
 	// it moves only the way a molecule can: by turning about its single bonds
 	rotors: [ { a: 1, b: 0, moves: [ 6, 7, 8 ] }, { a: 1, b: 3, moves: [ 4, 5, 10 ] }, { a: 3, b: 5, moves: [ 10 ] } ]
+};
+
+export const TAPE1 = {
+	id: 1, ROWS, transmittance, ROW_T: ROWS.map( transmittance ), MASS, PROTONS, QUESTIONS, NAMES, MOL,
+	glass: { max: 12, w: 25.2, h: 3.3, y: 1.7 }, // the lobby front: 12 ppm on the left, 0 on the right
+	ends: - 158 // where the things in the distance stop
 };

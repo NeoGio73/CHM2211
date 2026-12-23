@@ -1,17 +1,27 @@
-// Row 1710: the tape. A guided walk (you choose when to walk and where to look; the path is fixed) with five stops.
-// Guided on purpose: walking down the lot is moving along the wavenumber axis, so the order of the walk is the order of the spectrum.
+// Row 1710: the engine both tapes run on, and Tape 1's script. Tape 2's script is in tape2.js.
+// A guided walk (you choose when to walk and where to look; the path is fixed). Guided on purpose: walking is moving along the
+// wavenumber axis, so the order of the walk is the order of the spectrum.
 
 import * as THREE from 'three';
-import { createWorld, TIERS, paneX } from './scene.js';
+import { createWorld, TIERS } from './scene.js';
 import { Sound } from './audio.js';
-import { ROWS, ROW_T, transmittance, MASS, PROTONS, QUESTIONS, NAMES, structureSVG } from './chem.js';
+import { TAPE1, structureSVG } from './chem.js';
+import { TAPE2 } from './chem2.js';
+import { tape2 } from './tape2.js';
 
 const $ = id => document.getElementById( id ), clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp, ease = k => k * k * ( 3 - 2 * k );
-const dev = location.hash === '#dev';
+const dev = location.hash.startsWith( '#dev' ), N = 17; // rows of lamps, the same on every tape
 
-let W;
-try { W = createWorld( $( 'view' ) ); } catch ( e ) { $( 'play' ).textContent = 'This browser cannot draw the lot'; $( 'info' ).textContent = 'Row 1710 needs WebGL 2. Try a current version of Chrome, Edge, Firefox or Safari.'; throw e; }
-const snd = new Sound(), tape = W.tape, U = W.U;
+// the tape in the machine. #tape2 in the address opens the second one
+let T, W, tape, U, vis, ghost, cam, two = null;
+function load( id ) {
+
+	W?.dispose(); T = id === 2 ? TAPE2 : TAPE1; W = createWorld( $( 'view' ), T ); ( { tape, U, vis, ghost, camera: cam } = W );
+	if ( T.id === 2 ) { U.uLobby.value = 0; U.uLampI.value = 235; } // the trailer is dark until you get there
+
+}
+try { load( /2$/.test( location.hash ) ? 2 : 1 ); } catch ( e ) { $( 'play' ).textContent = 'This browser cannot play the tape'; $( 'info' ).textContent = 'Row 1710 needs WebGL 2. Try a current version of Chrome, Edge, Firefox or Safari.'; throw e; }
+const snd = new Sound();
 
 // ---------------------------------------------------------------- state
 
@@ -19,8 +29,8 @@ const opt = { lights: false, calm: matchMedia( '(prefers-reduced-motion: reduce)
 const P = { z: 5, yaw: 0, pitch: 0.02, limit: 5, back: 5, v: 0, phase: 0, lastTouch: - 9 };
 const G = { t: 0, playing: false, paused: false, asking: false, ff: false, misses: 0, ended: false, free: false, guide: null, dark: 0, osd: '', rew: 0, clock: 0,
 	fear: 0, torch: 5, torchNow: 5, glitch: 0, cut: null, hold: false, quiet: true, follow: false, behind: false, minute: 0, batt: false, blur: 0, pass: null };
-const rowGoal = new Float32Array( ROWS.length ).fill( 1 ), rowRate = new Float32Array( ROWS.length ).fill( 1.2 ), rowNow = new Float32Array( ROWS.length ).fill( 1 );
-const seen = { ir: 4000, ms: 0, nmr: 0, part: 0, mode: 'ir' };
+const rowGoal = new Float32Array( N ).fill( 1 ), rowRate = new Float32Array( N ).fill( 1.2 ), rowNow = new Float32Array( N ).fill( 1 );
+const seen = { ir: 4000, ms: 0, nmr: 0, part: 0, c: 0, mode: 'ir' };
 const lampOf = T => T ** 1.8; // the lamps exaggerate the contrast a little, so that a dark band looks dark
 const amb = { a: new THREE.Color(), b: new THREE.Color() }, NIGHT = [ [ 0.0080, 0.0068, 0.0082 ], [ 0.0036, 0.0032, 0.0060 ] ];
 const soft = () => opt.lights; // lights-on mode: the story and the chemistry, without the jumps
@@ -48,7 +58,7 @@ function runJobs( dt ) {
 let zoom = 1; const wide = () => stage.clientWidth > 700 && stage.clientWidth > stage.clientHeight;
 function setZoom() { const c = W.camera; c.fov = THREE.MathUtils.radToDeg( 2 * Math.atan( Math.tan( THREE.MathUtils.degToRad( W.baseFov ) / 2 ) / zoom ) ); c.updateProjectionMatrix(); }
 // while a question is open, keep the evidence in view beside the card
-function hold( x, y, z, aside, k ) { const d = P.z - z; G.guide = new THREE.Vector3( x + ( wide() ? aside : 0 ), wide() ? y : y - d * Math.tan( 0.26 / k ), z ); G.zoom = k; } // on a phone the card covers the lower half, so the subject goes high
+function hold( x, y, z, aside, k ) { const d = Math.abs( P.z - z ); G.guide = new THREE.Vector3( x + ( wide() ? aside : 0 ), wide() ? y : y - d * Math.tan( 0.26 / k ), z ); G.zoom = k; } // on a phone the card covers the lower half, so the subject goes high
 
 let capT = 0;
 function say( text, s = 4.2 ) { $( 'caption' ).textContent = text; $( 'caption' ).classList.add( 'on' ); capT = s; }
@@ -66,11 +76,14 @@ function dim( r, v, seconds, sharp = false ) {
 
 // ---------------------------------------------------------------- the visitor
 
-const vis = W.vis, ghost = W.ghost, cam = W.camera, rand = ( a, b ) => a + Math.random() * ( b - a ), pick = a => a[ Math.random() * a.length | 0 ];
+const rand = ( a, b ) => a + Math.random() * ( b - a ), pick = a => a[ Math.random() * a.length | 0 ];
 const calmRate = [ 0.22, - 0.14, 0.3 ], back = { n: 0, on: false, t: 0 };
 // it keeps its heaviest end, the one that catches the light, turned toward the camcorder
 const bearing = p => Math.atan2( - ( cam.position.z - p.z ), cam.position.x - p.x );
-function place( x, z, s = 1.05, { y = 0, face = true, rate = calmRate } = {} ) { back.on = false; const g = vis.group; g.visible = true; g.position.set( x, y, z ); g.scale.setScalar( s ); g.rotation.set( 0, face ? bearing( g.position ) : rand( 0, 6 ), 0 ); vis.face = face; vis.rate = rate; }
+let edgeJob = 0;
+function place( x, z, s = 1.05, { y = 0, face = true, rate = calmRate, edge = 0 } = {} ) { back.on = false; edgeJob ++; vis.edge = edge; const g = vis.group; g.visible = true; g.position.set( x, y, z ); g.scale.setScalar( s ); g.rotation.set( 0, face ? bearing( g.position ) + edge * Math.PI / 2 : rand( 0, 6 ), 0 ); vis.face = face; vis.rate = rate; }
+// a flat molecule can turn its edge to you: 0 is broadside, 1 is a line
+function turnTo( e, s ) { const me = ++ edgeJob, from = vis.edge; return tween( s, k => { if ( me === edgeJob ) vis.edge = lerp( from, e, k ); } ); }
 const glide = ( x, z, s ) => { const a = vis.group.position.clone(); return tween( s, k => { vis.group.position.x = lerp( a.x, x, k ); vis.group.position.z = lerp( a.z, z, k ); } ); };
 const gone = () => { vis.group.visible = false; back.on = false; };
 const around = p => { const v = new THREE.Vector3( p.x, ( p.y || 0 ) + 1.5, p.z ).sub( cam.position ), c = Math.cos( P.yaw ), s = Math.sin( P.yaw ); return [ v.x * c - v.z * s, v.y, v.x * s + v.z * c ]; }; // where a sound sits around your head
@@ -104,13 +117,13 @@ function read( target, seconds, hint, on, k = 1.35 ) {
 const clues = [];
 function ask( key, closer ) { // closer( n ): where it is when the picture comes back after the nth wrong answer
 
-	const naming = key === 'name', Q = naming ? { reading: 'Unknown report: name of compound', q: 'Four names on the form. Only one fits everything you recorded.', options: NAMES.map( n => ( { ...n, t: n.name } ) ) } : QUESTIONS[ key ];
+	const naming = key === 'name', panel = key === 'nmr' || key === 'c13', { NAMES, QUESTIONS } = T, Q = naming ? { reading: 'Unknown report: name of compound', q: 'Four names on the form. Only one fits everything you recorded.', options: NAMES.map( n => ( { ...n, t: n.name } ) ) } : QUESTIONS[ key ];
 	setWalk( false ); setFF( false ); G.asking = true; goal( '' ); refreshKeys();
 	$( 'askHead' ).textContent = Q.reading; $( 'askText' ).textContent = Q.q; $( 'say' ).hidden = true; $( 'go' ).hidden = true;
 	$( 'clues' ).hidden = ! naming; $( 'clues' ).replaceChildren( ...clues.map( c => { const li = document.createElement( 'li' ); li.textContent = c; return li; } ) );
-	const box = $( 'opts' ); box.className = naming ? 'pics' : key === 'nmr' ? 'two' : ''; $( 'hint' ).hidden = ! Q.hint; $( 'hint' ).open = false; $( 'hintText' ).textContent = Q.hint || ''; box.replaceChildren();
+	const box = $( 'opts' ); box.className = naming ? 'pics' : key === 'nmr' && T.id === 1 ? 'two' : ''; $( 'hint' ).hidden = ! Q.hint; $( 'hint' ).open = false; $( 'hintText' ).textContent = Q.hint || ''; box.replaceChildren();
 	$( 'ask' ).hidden = false; $( 'ask' ).scrollTop = 0;
-	if ( ! naming && ( ! wide() || key === 'nmr' ) ) { $( 'ask' ).insertBefore( $( 'side' ), $( 'hint' ) ); drawTrace(); }
+	if ( ! naming && ( ! wide() || panel ) ) { $( 'ask' ).insertBefore( $( 'side' ), $( 'hint' ) ); drawTrace(); }
 	let wrong = 0;
 	return new Promise( done => {
 
@@ -136,7 +149,7 @@ function ask( key, closer ) { // closer( n ): where it is when the picture comes
 				snd.rewind( 1.3 ); G.osd = '◀◀ REW'; drawOSD();
 				wrong ++; let moved = false;
 				await tween( 1.5, k => { G.rew = opt.calm ? 0 : Math.sin( k * Math.PI ); if ( k > 0.55 && ! moved ) { moved = true; closer?.( wrong ); } } ); G.rew = 0; G.osd = 'PLAY ▶'; drawOSD();
-				if ( closer ) { snd.creak( around( vis.group.position ), 0.5, 0.9 ); if ( ! soft() ) snd.sting( 0.14 + 0.10 * wrong ); }
+				if ( closer ) { snd.creak( vis.group.visible ? around( vis.group.position ) : [ 0, 0, 2 ], 0.5, 0.9 ); if ( ! soft() ) snd.sting( 0.14 + 0.10 * wrong ); }
 				all.forEach( ( x, k ) => { x.disabled = was[ k ]; } ); b.disabled = true; b.classList.add( 'no' );
 				$( 'say' ).textContent = o.no; $( 'say' ).className = ''; $( 'say' ).hidden = false; $( 'ask' ).scrollTop = 9999;
 
@@ -155,6 +168,7 @@ const aim = ( x, y, z ) => new THREE.Vector3( x, y, z ), F = - 196;
 
 async function knocks( first ) {
 
+	const { PROTONS } = T, { paneX } = W;
 	W.clearMarks(); seen.nmr = 0; seen.part = 0; G.quiet = true;
 	place( - 15, F - 1.3, 0.62, { rate: [ 1.1, - 0.8, 1.4 ] } );
 	for ( const [ i, p ] of PROTONS.entries() ) {
@@ -191,23 +205,23 @@ async function blackout() {
 
 	if ( soft() ) { say( '[every lamp in the lot flickers]', 3 ); return; }
 	G.hold = true; G.quiet = true; G.behind = false; G.dark = 0; gone(); setFF( false );
-	const keep = rowGoal.slice(); for ( let r = 0; r < ROWS.length; r ++ ) { rowGoal[ r ] = 0; rowRate[ r ] = 9; }
+	const keep = rowGoal.slice(); for ( let r = 0; r < N; r ++ ) { rowGoal[ r ] = 0; rowRate[ r ] = 9; }
 	snd.lampOff( 1, true ); snd.hush( true ); say( '[every light in the lot goes out]', 2.6 ); G.torch = 0; G.batt = true; G.guide = aim( pathX( P.z - 6 ), 1.9, P.z - 6 );
 	await wait( 3.1 ); snd.creak( [ 0.4, 0.5, - 3 ], 0.6, 0.8 ); await wait( 1.4 ); // long enough to think that was all
 	snd.click(); G.torch = 5; await wait( 0.45 ); G.torch = 0; await wait( 0.7 );
 	place( pathX( P.z ) + 0.35, P.z - 5.0, 1.08, { rate: [ 2.4, - 1.7, 3.2 ] } ); vis.group.rotation.x = 0.10; snd.click(); G.torch = 26; await wait( 0.10 ); snd.sting( 1 ); G.shake = 1; say( '[a deep, sudden boom]', 2 );
 	await wait( 0.7 ); snd.creak( [ 0, 0.3, - 2 ], 0.9, 0.7 ); const z = vis.group.position.z; await tween( 0.5, k => { vis.group.position.z = z + 0.7 * k; vis.group.rotation.x = 0.10 + 0.10 * k; } ); await wait( 0.4 ); G.torch = 0; snd.click(); await wait( 0.2 ); gone(); vis.group.rotation.x = 0; await wait( 1.5 ); snd.other( [ 0, 0, 1.4 ], 0.9 ); say( '[breathing, right behind you]', 3 ); await wait( 2.2 );
-	for ( let r = ROWS.length - 1; r >= 0; r -- ) { rowRate[ r ] = 2.2; rowGoal[ r ] = keep[ r ]; if ( keep[ r ] > 0.3 && r > 6 ) { if ( r % 3 === 0 ) snd.lampOn(); await wait( 0.09 ); } }
+	for ( let r = N - 1; r >= 0; r -- ) { rowRate[ r ] = 2.2; rowGoal[ r ] = keep[ r ]; if ( keep[ r ] > 0.3 && r > 6 ) { if ( r % 3 === 0 ) snd.lampOn(); await wait( 0.09 ); } }
 	snd.hush( false ); G.torch = 5; G.batt = false; G.guide = null; G.hold = false; G.quiet = false; G.dark = 1; G.behind = true; back.n = Math.max( back.n, 1 );
 
 }
 
 // a second of somebody else's footage, recorded a few minutes from now
-async function cutaway( pos, look, s, withIt ) {
+async function cutaway( pos, look, s, withIt, stage_ ) {
 
 	if ( soft() ) return; const q = G.quiet, b = G.behind; G.quiet = true; G.behind = false; G.hold = true; gone();
-	glitch( 0.4 ); snd.hush( true, 0.02 ); await wait( 0.16 ); W.double.visible = true; W.double.position.set( pathX( P.z ), 0, P.z ); if ( withIt ) { place( pathX( P.z ) - 0.9, P.z + 5.2, 1.1 ); vis.group.rotation.y = Math.PI / 2 - 0.15; vis.face = false; }
-	G.cut = { pos, look }; W.torchAt.set( pathX( P.z ) + 0.13, 1.7, P.z - 0.4 ); W.torchAt.on = true; G.minute = 19; G.osd = 'REC ●'; osdKey = ''; drawOSD();
+	glitch( 0.4 ); snd.hush( true, 0.02 ); await wait( 0.16 ); W.double.visible = true; W.double.position.set( pathX( P.z ), 0, P.z ); if ( withIt && ! stage_ ) { place( pathX( P.z ) - 0.9, P.z + 5.2, 1.1 ); vis.group.rotation.y = Math.PI / 2 - 0.15; vis.face = false; }
+	G.cut = { pos, look }; if ( stage_ ) { cam.position.copy( pos ); stage_(); } W.torchAt.set( pathX( P.z ) + 0.13, 1.7, P.z - 0.4 ); W.torchAt.on = true; G.minute = 19; G.osd = 'REC ●'; osdKey = ''; drawOSD();
 	await wait( s - 0.12 ); glitch( 0.4 ); await wait( 0.14 );
 	G.cut = null; W.torchAt.on = false; W.double.visible = false; gone(); G.minute = 0; G.osd = 'PLAY ▶'; osdKey = ''; drawOSD(); snd.hush( false ); G.hold = false; G.quiet = q; G.behind = b;
 
@@ -223,12 +237,23 @@ async function headlights() {
 
 }
 
-async function script() {
+// blue screen, then picture
+async function intro() {
 
-	// ---- blue screen, then picture
 	G.osd = 'PLAY ▶'; tape.uBlue.value = 1; drawOSD(); await wait( 1.7 );
 	tape.uBlue.value = 0; tape.uFade.value = 0.2; await tween( 0.7, k => { tape.uFade.value = lerp( 0.2, 1, k ); } );
-	await wait( 0.6 ); say( 'Friday, 4:12 in the morning. I came in early to finish my unknown.', 4.6 );
+	await wait( 0.6 );
+
+}
+
+// what you can hear again while you are looking at it
+let again = null;
+function replay( label, fn ) { again = fn; $( 'replay' ).hidden = ! label; $( 'replay' ).disabled = ! label; if ( label ) $( 'replay' ).textContent = label; }
+
+async function script() {
+
+	const { ROW_T } = T, { paneX } = W;
+	await intro(); say( 'Friday, 4:12 in the morning. I came in early to finish my unknown.', 4.6 );
 	await walkTo( - 5, 'Walk toward the building' );
 	say( 'Somebody painted numbers across the lot. Those aren’t parking rows.', 4.6 ); G.quiet = false;
 	await walkTo( - 25, 'Keep walking' );
@@ -269,7 +294,7 @@ async function script() {
 	// ---- mass spectrum: two shadows
 	G.behind = false; G.follow = false; G.quiet = true; gone();
 	seen.mode = 'ms'; seen.ms = 0; W.stool.position.set( 0.75, 0, - 191 ); W.form.visible = true;
-	for ( let r = 0; r < ROWS.length; r ++ ) { if ( rowGoal[ r ] > 0.01 ) { dim( r, 0, 1.2 ); await wait( 0.15 ); } }
+	for ( let r = 0; r < N; r ++ ) { if ( rowGoal[ r ] > 0.01 ) { dim( r, 0, 1.2 ); await wait( 0.15 ); } }
 	snd.hush( true, 0.4 ); await wait( 2 ); snd.other( [ 0.3, 0.6, 2.6 ], 0.8 ); say( '[breathing, close behind you]', 2.6 ); await wait( 2.4 ); say( '[a floodlight slams on behind you]', 2.6 ); snd.flood(); if ( ! soft() ) { snd.sting( 0.45 ); G.shake = 0.6; } snd.hush( false ); U.uFloodP.value.set( 0, 6, - 122 ); place( 0, - 149, 1.05, { rate: [ 0.3, 0.22, 0.5 ] } );
 	W.wall.uShadow.value = 1; W.wall.uGrow.value = 1; await tween( 0.4, k => { U.uFlood.value = 24000 * k; } );
 	await wait( 1.6 ); say( 'It’s behind me. There’s one of it. There are two shadows.', 4.4 );
@@ -282,10 +307,10 @@ async function script() {
 	seen.mode = 'nmr'; { const a = U.uSigma.value, b = U.uMist.value; tween( 6, k => { U.uSigma.value = lerp( a, Math.min( a, 0.015 ), k ); U.uMist.value = b * lerp( 1, 0.5, k ); } ); } // the fog thins by the glass, so the marks can be read
 	await walkTo( - 182, 'Walk up to the glass' );
 	document.fonts?.load( '80px "Permanent Marker"' ).catch( () => {} ); say( 'It’s inside now.', 2.6 ); goal( 'Listen' ); await wait( 1 ); await knocks( true );
-	$( 'replay' ).hidden = false; $( 'replay' ).disabled = false;
+	replay( 'Hear the knocks again', () => knocks( false ) );
 	await read( aim( paneX( 4.41 ), 1.2, F ), 1.8, 'Hold the frame on the four marks', null, 2.4 );
 	await read( aim( paneX( 1.86 ), 1.6, F ), 1.8, 'Now the two tall marks', null, 2 );
-	await until( () => ! G.knocking ); $( 'replay' ).hidden = true; G.quiet = true;
+	await until( () => ! G.knocking ); replay( null ); G.quiet = true;
 	hold( paneX( 3.1 ), 1.7, F, 4.4, wide() ? 1.2 : 1.7 ); await ask( 'nmr', n => { place( paneX( 3.1 ), F - 0.8, 0.62 + 0.14 * n ); snd.knock( 1.2 + n * 0.2, 0.2 ); U.uLobby.value *= 0.8; } );
 	await vanish(); say( 'It isn’t trying to get out. It’s telling me who is next to whom.', 4.4 );
 
@@ -297,26 +322,40 @@ async function script() {
 
 }
 
-function interpRow( z ) { const f = clamp( ( - 12 - z ) / 9 + 0.4, 0, ROWS.length - 1 ), i = Math.floor( f ); return lerp( ROWS[ i ], ROWS[ Math.min( i + 1, ROWS.length - 1 ) ], f - i ); }
+function interpRow( z ) { const f = clamp( ( - 12 - z ) / 9 + 0.4, 0, N - 1 ), i = Math.floor( f ); return lerp( T.ROWS[ i ], T.ROWS[ Math.min( i + 1, N - 1 ) ], f - i ); }
 
-async function ending() {
+// the last question is answered: dark, then dawn light
+async function outro() {
 
 	setWalk( false ); goal( '' ); G.ended = true; refreshKeys(); snd.to( snd.hum, 0, 0.3 );
 	$( 'caption' ).classList.remove( 'on' ); capT = 0;
 	const L0 = U.uLobby.value; snd.hush( true, 0.5 ); await tween( 1.6, k => { tape.uFade.value = 1 - k; U.uLobby.value = lerp( L0, 0.5, k ); } );
 	await wait( 1.2 ); snd.hush( false ); G.fear = 0;
-	// dawn. It is behind you, and it is only a molecule.
-	amb.a.setRGB( 0.060, 0.080, 0.122 ); amb.b.setRGB( 0.050, 0.074, 0.128 ); G.torch = 0; P.z = - 187; G.guide = null; W.stool.position.set( 2.4, 0, - 180 ); W.form.visible = true;
-	place( - 0.6, - 171.5, 1.05, { face: false, rate: [ 0.35, 0.25, 0.5 ] } ); vis.reveal.value = 0; U.uFlood.value = 0; U.uMist.value = opt.lights ? 0.2 : 0.34; U.uSigma.value = 0.019; P.yaw = 0.0; P.pitch = 0;
+	amb.a.setRGB( 0.060, 0.080, 0.122 ); amb.b.setRGB( 0.050, 0.074, 0.128 ); G.torch = 0; G.guide = null; G.zoom = 1;
+	U.uFlood.value = 0; U.uMist.value = opt.lights ? 0.2 : 0.34; U.uSigma.value = 0.019;
+
+}
+// the lamps come back, nearest first
+async function wake() { for ( let r = N - 1; r >= 0; r -- ) { rowGoal[ r ] = 1; rowRate[ r ] = 1.6; if ( r % 3 === 0 ) snd.lampOn(); await wait( 0.26 ); } }
+function finish() {
+
+	G.guide = null; G.guideRate = 0;
+	$( 'miss' ).textContent = G.misses === 0 ? 'No rewinds' : G.misses === 1 ? '1 rewind' : `${ G.misses } rewinds`;
+	$( 'end' ).hidden = false; $( 'again' ).focus( { preventScroll: true } ); $( 'end' ).scrollTop = 0;
+
+}
+
+async function ending() {
+
+	await outro(); // dawn. It is behind you, and it is only a molecule.
+	P.z = - 187; W.stool.position.set( 2.4, 0, - 180 ); W.form.visible = true;
+	place( - 0.6, - 171.5, 1.05, { face: false, rate: [ 0.35, 0.25, 0.5 ] } ); vis.reveal.value = 0; P.yaw = 0.0; P.pitch = 0;
 	await tween( 1.8, k => { tape.uFade.value = k; } );
 	G.guide = new THREE.Vector3( - 0.6, 3.0, - 171.5 ); G.guideRate = 1.1; await wait( 3.8 );
 	snd.dawn(); say( 'It’s only a molecule.', 3.2 );
-	tween( 5, k => { vis.reveal.value = k; } );
-	for ( let r = ROWS.length - 1; r >= 0; r -- ) { rowGoal[ r ] = 1; rowRate[ r ] = 1.6; if ( r % 3 === 0 ) snd.lampOn(); await wait( 0.26 ); }
+	tween( 5, k => { vis.reveal.value = k; } ); await wake();
 	say( 'It was waiting for somebody to name it.', 5 );
-	await wait( 5.2 ); G.guide = null; G.guideRate = 0;
-	$( 'miss' ).textContent = G.misses === 0 ? 'No rewinds' : G.misses === 1 ? '1 rewind' : `${ G.misses } rewinds`;
-	$( 'end' ).hidden = false; $( 'again' ).focus( { preventScroll: true } ); $( 'end' ).scrollTop = 0;
+	await wait( 5.2 ); finish();
 
 }
 
@@ -332,7 +371,7 @@ const EVENTS = {
 	// it stands past the side lamps until you look straight at it
 	stand() { const d = pick( [ - 1, 1 ] ), g = show( rand( 9.5, 14 ) * d, 0, ahead( 17, 27 ), 0.95, calmRate ); let t = 0, l = 0; return dt => { t += dt; if ( seenBy( g.position, 0.17 ) ) l += dt; if ( l > 0.45 || t > 9 || g.position.z > P.z - 7 ) { if ( l > 0.45 ) glitch( 0.22 ); return true; } return false; }; },
 	// it is hanging under a lamp. Then it lets go.
-	perch() { const r = ROWS.findIndex( ( _, i ) => W.rowZ( i ) < P.z - 15 && rowNow[ i ] > 0.4 ); if ( r < 0 ) return null; const g = show( pick( [ - 6.6, 6.6 ] ), 8.2, W.rowZ( r ), 0.60, [ 0.9, - 0.7, 1.3 ] ); g.rotation.x = Math.PI; let t = 0, l = 0, v = 0; return dt => { t += dt; if ( seenBy( g.position, 0.34 ) ) l += dt; if ( l > 1.5 || t > 6 || v ) { if ( ! v ) snd.creak( around( g.position ), 0.8 ); v += dt * 16; g.position.y -= v * dt; ghost.rate = [ 9, - 8, 12 ]; if ( g.position.y < 2.4 ) { snd.drop( around( g.position ) ); return true; } } return false; }; },
+	perch() { const r = rowNow.findIndex( ( v, i ) => W.rowZ( i ) < P.z - 15 && v > 0.4 ); if ( r < 0 ) return null; const e = T.id === 2 ? 5.2 : 6.6, g = show( pick( [ - e, e ] ), 8.2, W.rowZ( r ), 0.60, [ 0.9, - 0.7, 1.3 ] ); g.rotation.x = Math.PI; let t = 0, l = 0, v = 0; return dt => { t += dt; if ( seenBy( g.position, 0.34 ) ) l += dt; if ( l > 1.5 || t > 6 || v ) { if ( ! v ) snd.creak( around( g.position ), 0.8 ); v += dt * 16; g.position.y -= v * dt; ghost.rate = [ 9, - 8, 12 ]; if ( g.position.y < 2.4 ) { snd.drop( around( g.position ) ); return true; } } return false; }; },
 	// something big goes over. You only see the lamps dip, one row after another, toward you.
 	over() { let z = P.z - 78; snd.whoosh( 1.25 ); return dt => { z += dt * 72; G.pass = z; if ( z > P.z + 45 ) { G.pass = null; return true; } return false; }; },
 	// the light inside a parked car comes on by itself
@@ -347,10 +386,10 @@ function shuffle( a ) { a = [ ...a ]; for ( let i = a.length - 1; i > 0; i -- ) 
 function director( dt ) {
 
 	if ( dirs.now ) { if ( G.quiet || G.cut || dirs.now( dt ) ) { dirs.now = null; ghost.group.visible = false; G.pass = null; dirs.next = rand( 4.5, 10 ); } return; }
-	if ( G.quiet || G.asking || G.ended || soft() || P.z < - 158 ) return;
+	if ( G.quiet || G.asking || G.ended || soft() || P.z < T.ends ) return;
 	if ( ( dirs.next -= dt ) > 0 ) return;
-	if ( dirs.bag.length === 0 ) { const h = shuffle( HEARS ); dirs.bag = shuffle( LOOKS ).flatMap( ( e, i ) => i % 3 === 2 ? [ e, h[ ( i / 3 | 0 ) % 3 ] ] : [ e ] ); }
-	const name = dirs.bag.shift(); dirs.now = EVENTS[ name ](); dirs.last = name; if ( ! dirs.now ) dirs.next = 0.4;
+	if ( dirs.bag.length === 0 ) { const h = shuffle( two?.hears || HEARS ); dirs.bag = shuffle( two?.looks || LOOKS ).flatMap( ( e, i ) => i % 3 === 2 ? [ e, h[ ( i / 3 | 0 ) % 3 ] ] : [ e ] ); }
+	const name = dirs.bag.shift(); dirs.now = ( two?.events[ name ] || EVENTS[ name ] )(); dirs.last = name; if ( ! dirs.now ) dirs.next = 0.4;
 
 }
 
@@ -359,7 +398,7 @@ function lookBack( dt ) {
 
 	if ( ! G.behind || soft() || G.asking || G.cut || G.hold ) { if ( back.on && ! G.behind ) gone(); return; }
 	const c = Math.cos( P.yaw );
-	if ( ! back.on && c < - 0.35 && ! vis.group.visible ) { const d = [ 11.5, 8, 6 ][ Math.min( back.n, 2 ) ]; place( pathX( P.z ) + 0.2, P.z + d ); back.on = true; back.t = 0; snd.hush( true, 0.05 ); }
+	if ( ! back.on && c < - 0.35 && ! vis.group.visible ) { const d = [ 11.5, 8, 6 ][ Math.min( back.n, 2 ) ]; place( pathX( P.z ) + 0.2, P.z + d, T.MOL.flat ? 0.9 : 1.05, { edge: T.MOL.flat ? 1 : 0 } ); if ( T.MOL.flat ) turnTo( 0, 0.5 ); back.on = true; back.t = 0; snd.hush( true, 0.05 ); }
 	else if ( back.on ) {
 
 		back.t += dt; const last = back.n >= 2 && back.t > 0.9;
@@ -374,13 +413,13 @@ function lookBack( dt ) {
 let osdFont = 'monospace', osdKey = '';
 function drawOSD() {
 
-	const { c, g } = W.osd.userData, [ w, h ] = W.size, cw = Math.round( 720 * w / h ), min = G.minute || 12 + Math.floor( G.clock / 60 ), low = G.batt && Math.floor( G.t * 1.4 ) % 2 === 0;
+	const { c, g } = W.osd.userData, [ w, h ] = W.size, cw = Math.round( 720 * w / h ), t0 = T.id === 2 ? 40 : 12, min = G.minute ? G.minute + t0 - 12 : t0 + Math.floor( G.clock / 60 ), low = G.batt && Math.floor( G.t * 1.4 ) % 2 === 0;
 	const key = [ G.osd, low, min, cw, osdFont, tape.uBlue.value ].join(); if ( key === osdKey ) return; osdKey = key;
 	if ( c.width !== cw ) { c.width = cw; W.osd.dispose(); }
 	g.clearRect( 0, 0, c.width, 720 ); const z = clamp( cw / 960, 0.62, 1 ) * 42; g.font = `${ z }px ${ osdFont }`; g.textBaseline = 'alphabetic';
 	const put = ( t, x, y, al = 'left' ) => { g.textAlign = al; g.lineWidth = 5; g.strokeStyle = 'rgba(0,0,0,.6)'; g.strokeText( t, x, y ); g.fillStyle = '#f2f2ee'; g.fillText( t, x, y ); };
 	const m = cw * 0.075; if ( G.osd ) put( G.osd, m, 96 );
-	if ( ! tape.uBlue.value ) { put( `AM  4:${ min }`, m, 96 + z ); put( 'FEB.  5 1993', m, 96 + z * 1.95 ); }
+	if ( ! tape.uBlue.value ) { put( `AM  ${ T.id === 2 ? 3 : 4 }:${ min }`, m, 96 + z ); put( `FEB.  ${ T.id === 2 ? 6 : 5 } 1993`, m, 96 + z * 1.95 ); }
 	if ( low ) put( 'BATT', cw - m, 96, 'right' );
 	W.osd.needsUpdate = true;
 
@@ -391,17 +430,17 @@ const css = '#ffb04a';
 // so the lines can be counted. Each knock adds its line.
 function drawNMR( g, w, h ) {
 
-	const n = PROTONS.length, gap = 6, bw = ( w - 16 - gap * ( n - 1 ) ) / n, full = h > 165, bt = 24, bh = full ? Math.min( 112, h * 0.50 ) : h - bt - 8, L = 12, R = w - 12, B = h - 20, X = p => L + ( 12.4 - p ) / 12.8 * ( R - L );
+	const { PROTONS } = T, max = T.glass.max, n = PROTONS.length, gap = 6, bw = ( w - 16 - gap * ( n - 1 ) ) / n, full = h > 165, bt = 24, bh = full ? Math.min( 112, h * 0.50 ) : h - bt - 8, L = 12, R = w - 12, B = h - 20, X = p => L + ( max + 0.4 - p ) / ( max + 0.8 ) * ( R - L );
 	const font = ( px, b = '' ) => { g.font = `${ b } ${ px }px "Atkinson Hyperlegible", sans-serif`; }, on = i => i < seen.nmr ? PROTONS[ i ].lines.length : i === seen.nmr ? seen.part : 0;
 	g.textAlign = 'center'; g.lineJoin = 'round';
 	const sT = bt + bh + 24, sH = B - sT; // room for the whole spectrum
 	if ( full ) {
 
 		g.strokeStyle = '#6b6770'; g.lineWidth = 1; g.beginPath(); g.moveTo( L, B ); g.lineTo( R, B ); g.stroke(); font( 13 );
-		for ( let p = 12; p >= 0; p -= 2 ) { g.beginPath(); g.moveTo( X( p ), B ); g.lineTo( X( p ), B + 4 ); g.stroke(); g.fillStyle = '#bdb9b2'; g.fillText( p, X( p ), h - 4 ); }
+		for ( let p = max - max % 2; p >= 0; p -= 2 ) { g.beginPath(); g.moveTo( X( p ), B ); g.lineTo( X( p ), B + 4 ); g.stroke(); g.fillStyle = '#bdb9b2'; g.fillText( p, X( p ), h - 4 ); }
 		// one continuous trace, heights true to the areas
-		g.strokeStyle = css; g.lineWidth = 1.8; g.beginPath(); g.moveTo( L, B - 1.5 );
-		PROTONS.forEach( ( p, i ) => { const k = on( i ); if ( ! k ) return; const s = p.broad ? 9 : 1.7, top = p.broad ? 0.12 : p.H / 3 * k / p.lines.length; for ( let d = - 22; d <= 22; d += 0.5 ) g.lineTo( X( p.ppm ) + d, B - 1.5 - sH * top * Math.exp( - d * d / ( 2 * s * s ) ) ); } );
+		g.strokeStyle = css; g.lineWidth = 1.8; g.beginPath();
+		for ( let x = L; x <= R; x += 0.5 ) { let y = 0; PROTONS.forEach( ( p, i ) => { const k = on( i ), d = x - X( p.ppm ), s = p.broad ? 9 : 1.7; if ( k && Math.abs( d ) < 30 ) y += ( p.broad ? 0.12 : p.H / 3 * k / p.lines.length ) * Math.exp( - d * d / ( 2 * s * s ) ); } ); g.lineTo( x, B - 1.5 - sH * Math.min( 1, y ) ); }
 		g.lineTo( R, B - 1.5 ); g.stroke();
 
 	}
@@ -411,7 +450,7 @@ function drawNMR( g, w, h ) {
 		g.strokeStyle = k ? '#8a858f' : '#3f3c44'; g.lineWidth = 1; g.strokeRect( x0 + 0.5, bt + 0.5, bw - 1, bh - 1 );
 		if ( ! k ) return;
 		if ( full ) { g.beginPath(); g.moveTo( x0, bt + bh ); const tip = B - 7 - sH * ( p.broad ? 0.12 : p.H / 3 * k / p.lines.length ); g.lineTo( X( p.ppm ) - 3, tip ); g.moveTo( x0 + bw, bt + bh ); g.lineTo( X( p.ppm ) + 3, tip ); g.stroke(); }
-		g.fillStyle = '#fff'; font( 14, '700' ); g.fillText( `${ p.ppm.toFixed( 2 ) } ppm`, cx, bt + 17 ); if ( done ) { g.fillStyle = css; g.fillText( `area ${ p.H } H`, cx, bt + 33 ); }
+		g.fillStyle = '#fff'; font( bw < 80 ? 13 : 14, '700' ); g.fillText( `${ p.ppm.toFixed( 2 ) }${ bw < 66 ? '' : ' ppm' }`, cx, bt + 17 ); if ( done ) { g.fillStyle = css; g.fillText( `area ${ p.H } H`, cx, bt + 33 ); }
 		g.strokeStyle = css; g.lineWidth = 2.4; g.beginPath(); g.moveTo( x0 + 5, base ); const m = p.lines.length, step = Math.min( 19, ( bw - 24 ) / 4 ), hi = Math.max( ...p.lines );
 		if ( p.broad ) for ( let d = - bw * 0.42; d <= bw * 0.42; d += 1 ) g.lineTo( cx + d, base - H * 0.5 * Math.exp( - d * d / ( bw * bw * 0.030 ) ) );
 		else for ( let d = - bw * 0.46; d <= bw * 0.46; d += 0.5 ) { let y = 0; p.lines.forEach( ( l, j ) => { if ( j < k ) y += l / hi * Math.exp( - ( ( d - ( j - ( m - 1 ) / 2 ) * step ) ** 2 ) / 5 ); } ); g.lineTo( cx + d, base - H * y ); }
@@ -419,31 +458,55 @@ function drawNMR( g, w, h ) {
 		if ( p.broad ) g.fillText( 'broad', cx, base + 16 ); else for ( let j = 0; j < k; j ++ ) g.fillText( j + 1, cx + ( j - ( m - 1 ) / 2 ) * step, base + 16 ); // count them
 
 	} );
-	$( 'trace' ).setAttribute( 'aria-label', 'Proton NMR recorded so far. ' + PROTONS.slice( 0, seen.nmr ).map( p => `${ p.ppm.toFixed( 2 ) } ppm: ${ p.broad ? 'one broad line' : p.lines.length + ' lines, relative heights ' + p.lines.join( ' to ' ) }, area ${ p.H } H.` ).join( ' ' ) );
+	$( 'trace' ).setAttribute( 'aria-label', 'Proton NMR recorded so far. ' + PROTONS.slice( 0, seen.nmr ).map( p => `${ p.ppm.toFixed( 2 ) } ppm: ${ p.broad ? 'one broad line' : p.lines.length === 1 ? 'one line' : p.lines.length + ' lines, relative heights ' + p.lines.join( ' to ' ) }, area ${ p.H } H.` ).join( ' ' ) );
+
+}
+
+// Carbon NMR: one line for each kind of carbon, with its shift written above it. Heights don't count carbons here.
+function drawC13( g, w, h ) {
+
+	const C = T.CARBONS, L = 12, R = w - 12, B = h - 20, top = 24, X = p => L + ( 210 - p ) / 215 * ( R - L ), lb = top + 20, n = C.length, cw = ( w - 12 ) / n, st = lb + 26;
+	const font = ( px, b = '' ) => { g.font = `${ b } ${ px }px "Atkinson Hyperlegible", sans-serif`; }; g.textAlign = 'center';
+	g.strokeStyle = '#6b6770'; g.lineWidth = 1; g.beginPath(); g.moveTo( L, B ); g.lineTo( R, B ); g.stroke(); font( 13 );
+	for ( let p = 200; p >= 0; p -= 50 ) { g.beginPath(); g.moveTo( X( p ), B ); g.lineTo( X( p ), B + 4 ); g.stroke(); g.fillStyle = '#bdb9b2'; g.fillText( p, X( p ), h - 4 ); }
+	C.forEach( ( c, i ) => {
+
+		if ( i >= seen.c ) return; const x = X( c.ppm ), y = B - ( B - st - 6 ) * c.h, cx = 6 + ( i + 0.5 ) * cw;
+		g.strokeStyle = '#8a858f'; g.lineWidth = 1; g.beginPath(); g.moveTo( cx, lb + 5 ); g.lineTo( cx, lb + 9 ); g.lineTo( x, st ); g.lineTo( x, y - 3 ); g.stroke();
+		g.strokeStyle = css; g.lineWidth = 2.6; g.beginPath(); g.moveTo( x, B - 1 ); g.lineTo( x, y ); g.stroke(); g.fillStyle = '#fff'; font( cw < 46 ? 12 : 13, '700' ); g.fillText( c.ppm.toFixed( 1 ), cx, lb );
+
+	} );
+	$( 'trace' ).setAttribute( 'aria-label', `Carbon NMR recorded so far: ${ seen.c } signals. ` + C.slice( 0, seen.c ).map( c => `${ c.ppm.toFixed( 1 ) } ppm` ).join( ', ' ) );
 
 }
 
 function drawTrace() {
 
-	$( 'game' ).classList.toggle( 'nmr', seen.mode === 'nmr' );
+	$( 'game' ).classList.toggle( 'nmr', seen.mode === 'nmr' ); $( 'game' ).classList.toggle( 'c13', seen.mode === 'c13' ); const { ROWS, ROW_T, transmittance, MASS } = T;
 	const c = $( 'trace' ), r = c.getBoundingClientRect(), d = Math.min( 2, devicePixelRatio || 1 ); if ( r.width < 10 ) return;
 	if ( c.width !== Math.round( r.width * d ) || c.height !== Math.round( r.height * d ) ) { c.width = Math.round( r.width * d ); c.height = Math.round( r.height * d ); }
 	const g = c.getContext( '2d' ), w = r.width, h = r.height; g.setTransform( d, 0, 0, d, 0, 0 ); g.clearRect( 0, 0, w, h );
-	const L = 36, R = w - 10, T = 26, B = h - 22; g.font = '13px "Atkinson Hyperlegible", sans-serif'; g.fillStyle = '#c9c6bf'; g.textAlign = 'left';
-	const title = { ir: 'Infrared: % transmittance, cm⁻¹', ms: 'Mass spectrum: m/z', nmr: '¹H NMR: δ in ppm. Each signal, enlarged to fit' }[ seen.mode ]; g.fillText( title, 8, 16 );
-	if ( seen.mode === 'nmr' ) { drawNMR( g, w, h ); return; }
-	g.strokeStyle = '#4a474e'; g.lineWidth = 1; g.beginPath(); g.moveTo( L, T ); g.lineTo( L, B ); g.lineTo( R, B ); g.stroke(); g.textAlign = 'center';
+	const L = 36, R = w - 10, T0 = 26, B = h - 22; g.font = '13px "Atkinson Hyperlegible", sans-serif'; g.fillStyle = '#c9c6bf'; g.textAlign = 'left';
+	const title = { ir: 'Infrared: % transmittance, cm⁻¹', ms: 'Mass spectrum: m/z', nmr: '¹H NMR: δ in ppm. Each signal, enlarged to fit', c13: `¹³C NMR: δ in ppm${ seen.c ? `. ${ seen.c } signal${ seen.c > 1 ? 's' : '' }` : '' }` }[ seen.mode ]; g.fillText( title, 8, 16 );
+	if ( seen.mode === 'nmr' ) { drawNMR( g, w, h ); return; } if ( seen.mode === 'c13' ) { drawC13( g, w, h ); return; }
+	g.strokeStyle = '#4a474e'; g.lineWidth = 1; g.beginPath(); g.moveTo( L, T0 ); g.lineTo( L, B ); g.lineTo( R, B ); g.stroke(); g.textAlign = 'center';
 	const axis = ( ticks, X ) => ticks.forEach( t => { const x = X( t ); g.fillStyle = '#a9a6a0'; g.fillText( t, clamp( x, L + 8, R - 12 ), h - 6 ); g.beginPath(); g.moveTo( x, B ); g.lineTo( x, B + 4 ); g.stroke(); } );
 	if ( seen.mode === 'ir' ) {
 
-		const X = v => L + ( 4000 - v ) / 3400 * ( R - L ), Y = t => B - t * ( B - T ); axis( [ 4000, 3000, 2000, 1000 ], X );
-		g.textAlign = 'right'; g.fillText( '100', L - 5, T + 5 ); g.fillText( '0', L - 5, B + 3 );
+		const X = v => L + ( 4000 - v ) / 3400 * ( R - L ), Y = t => B - t * ( B - T0 ); axis( [ 4000, 3000, 2000, 1000 ], X );
+		g.textAlign = 'right'; g.fillText( '100', L - 5, T0 + 5 ); g.fillText( '0', L - 5, B + 3 );
 		if ( seen.ir < 3990 ) { g.strokeStyle = css; g.lineWidth = 2; g.lineJoin = 'round'; g.beginPath(); for ( let v = 4000; v >= seen.ir; v -= 8 ) g.lineTo( X( v ), Y( transmittance( v ) ) ); g.stroke(); g.fillStyle = '#fff'; ROWS.forEach( ( v, i ) => { if ( v >= seen.ir ) { g.beginPath(); g.arc( X( v ), Y( ROW_T[ i ] ), 2.6, 0, 7 ); g.fill(); } } ); }
+
+	} else if ( seen.mode === 'ms' && T.id === 2 ) {
+
+		// what the scale has read so far: 134, then 119, then 91, then every smaller peak on the published list
+		const X = m => L + ( m - 28 ) / 118 * ( R - L ), big = [ 134, 119, 91 ]; axis( [ 40, 60, 80, 100, 120, 140 ], X );
+		for ( const m of MASS ) { const i = big.indexOf( m.mz ), k = clamp( seen.ms - ( i < 0 ? 3 : i ), 0, 1 ); if ( k < 0.02 ) continue; g.strokeStyle = css; g.lineWidth = i < 0 ? 2 : 3.6; const y = B - ( B - T0 - 15 ) * m.rel / 100 * k; g.beginPath(); g.moveTo( X( m.mz ), B ); g.lineTo( X( m.mz ), y ); g.stroke(); if ( i >= 0 && k >= 1 ) { g.fillStyle = '#fff'; g.fillText( i ? m.mz : 'M 134', X( m.mz ), y - 4 ); } }
 
 	} else if ( seen.mode === 'ms' ) {
 
 		const X = m => L + ( m - 146.5 ) / 13 * ( R - L ); axis( [ 148, 150, 152, 154, 156, 158 ], X );
-		g.strokeStyle = css; g.lineWidth = 6; for ( const m of MASS ) { const y = B - ( B - T - 14 ) * m.rel / 5.5 * seen.ms; if ( seen.ms > 0.02 ) { g.beginPath(); g.moveTo( X( m.mz ), B ); g.lineTo( X( m.mz ), y ); g.stroke(); } if ( seen.ms >= 1 ) { g.fillStyle = '#fff'; g.fillText( m.mz === 152 ? 'M' : 'M+2', X( m.mz ), y - 5 ); } }
+		g.strokeStyle = css; g.lineWidth = 6; for ( const m of MASS ) { const y = B - ( B - T0 - 14 ) * m.rel / 5.5 * seen.ms; if ( seen.ms > 0.02 ) { g.beginPath(); g.moveTo( X( m.mz ), B ); g.lineTo( X( m.mz ), y ); g.stroke(); } if ( seen.ms >= 1 ) { g.fillStyle = '#fff'; g.fillText( m.mz === 152 ? 'M' : 'M+2', X( m.mz ), y - 5 ); } }
 
 	}
 
@@ -456,7 +519,7 @@ function setWalk( on ) { walk = on && ! G.asking; $( 'walk' ).setAttribute( 'ari
 function refreshKeys() { $( 'walk' ).disabled = G.asking || ( G.ended && ! G.free ); $( 'ff' ).disabled = G.asking || G.ended; $( 'ff' ).textContent = G.ff ? 'Normal speed' : 'Fast-forward'; }
 function setFF( on ) { G.ff = on && ! G.asking && ! G.ended; G.osd = G.ff ? '▶▶ FF' : 'PLAY ▶'; drawOSD(); refreshKeys(); }
 $( 'walk' ).onclick = () => setWalk( ! walk ); $( 'ff' ).onclick = () => setFF( ! G.ff ); $( 'menu' ).onclick = () => pause( true ); $( 'resume' ).onclick = () => pause( false );
-$( 'replay' ).onclick = async () => { if ( G.knocking ) return; G.knocking = true; $( 'replay' ).disabled = true; await knocks( false ); $( 'replay' ).disabled = false; G.knocking = false; };
+$( 'replay' ).onclick = async () => { if ( G.knocking ) return; G.knocking = true; $( 'replay' ).disabled = true; await again?.(); $( 'replay' ).disabled = false; G.knocking = false; };
 stage.addEventListener( 'pointerdown', e => { drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; stage.setPointerCapture( e.pointerId ); } );
 stage.addEventListener( 'pointermove', e => { if ( ! drag || drag.id !== e.pointerId || G.paused ) return; const k = 1.9 / Math.min( stage.clientWidth, stage.clientHeight * 1.4 ); P.yaw += ( e.clientX - drag.x ) * k; P.pitch = clamp( P.pitch + ( e.clientY - drag.y ) * k, - 1, 1.1 ); drag.x = e.clientX; drag.y = e.clientY; P.lastTouch = G.t; } );
 for ( const n of [ 'pointerup', 'pointercancel' ] ) stage.addEventListener( n, () => { drag = null; } );
@@ -525,7 +588,7 @@ function tick( dt ) {
 
 	// lamps: slow and smooth, never a strobe
 	let near = 0, wsum = 0;
-	for ( let r = 0; r < ROWS.length; r ++ ) {
+	for ( let r = 0; r < N; r ++ ) {
 
 		rowNow[ r ] += ( rowGoal[ r ] - rowNow[ r ] ) * ( 1 - Math.exp( - dt * rowRate[ r ] ) ); const falling = Math.abs( rowGoal[ r ] - rowNow[ r ] ) > 0.05 ? 0.10 : 0.03;
 		const over = G.pass === null ? 1 : 1 - 0.86 * Math.exp( - ( ( ( W.rowZ( r ) - G.pass ) / 8 ) ** 2 ) );
@@ -543,7 +606,9 @@ function tick( dt ) {
 	if ( ! G.ended ) { amb.a.setRGB( ...NIGHT[ 0 ] ); amb.b.setRGB( ...NIGHT[ 1 ] ); if ( opt.lights ) { amb.a.multiplyScalar( 5 ); amb.b.multiplyScalar( 5 ); } }
 	const ka = 1 - Math.exp( - dt * 0.8 ); U.uAmb.value.lerp( amb.a, ka ); U.uAmbTop.value.lerp( amb.b, ka );
 
-	if ( vis.group.visible && vis.face && ! G.ended ) { const y = bearing( vis.group.position ) - vis.group.rotation.y; vis.group.rotation.y += Math.atan2( Math.sin( y ), Math.cos( y ) ) * ( 1 - Math.exp( - dt * 1.3 ) ); } else vis.group.rotation.y += dt * ( G.ended ? 0.16 : 0.03 );
+	W.place.live?.( dt, t, cam.position.z );
+	if ( T.MOL.flat && vis.group.visible && vis.face && ! G.ended ) vis.group.rotation.y = bearing( vis.group.position ) + vis.edge * Math.PI / 2 + ( opt.calm ? 0 : 0.05 * nz( t * 0.7 ) * ( 1 - vis.edge ) );
+	else if ( vis.group.visible && vis.face && ! G.ended ) { const y = bearing( vis.group.position ) - vis.group.rotation.y; vis.group.rotation.y += Math.atan2( Math.sin( y ), Math.cos( y ) ) * ( 1 - Math.exp( - dt * 1.3 ) ); } else vis.group.rotation.y += dt * ( G.ended ? ( T.MOL.flat ? 0.24 : 0.16 ) : 0.03 );
 	G.torchNow += ( G.torch - G.torchNow ) * ( 1 - Math.exp( - dt * 22 ) ); U.uTorch.value = G.cut ? 46 : G.torchNow * ( 1 - ( opt.calm ? 0 : 0.10 ) * ( 0.5 + 0.5 * nz( t * 2.1 ) ) );
 	// the autofocus loses its nerve when something is close
 	const hunt = opt.calm || soft() ? 0 : seenNear > 0.55 ? 0.010 * ( seenNear - 0.4 ) * ( 0.5 + 0.5 * Math.sin( t * 2.6 ) ) : 0; G.blur += ( hunt - G.blur ) * ( 1 - Math.exp( - dt * 5 ) ); W.post.blur = G.blur;
@@ -552,7 +617,7 @@ function tick( dt ) {
 	bandT -= dt; if ( bandT < - 2.6 ) bandT = 7 + Math.random() * 9; tape.uBand.value = bandT < 0 && ! opt.calm ? 1.05 + bandT / 2.4 * 1.1 : - 1;
 
 	// sound that follows the scene
-	if ( snd.ctx ) { let hum = 0; for ( let r = 0; r < ROWS.length; r ++ ) hum += rowNow[ r ] / ( 1 + ( ( W.rowZ( r ) - P.z ) / 6 ) ** 2 ); snd.to( snd.hum, 0.022 * Math.min( 1.6, hum ), 0.2 ); const d = vis.group.visible ? vis.group.position.distanceTo( W.camera.position ) : 99; snd.to( snd.near, vis.reveal.value > 0.3 ? 0 : 0.34 * clamp( 1 - d / 52, 0, 1 ), 0.7 );
+	if ( snd.ctx ) { let hum = 0; for ( let r = 0; r < N; r ++ ) hum += rowNow[ r ] / ( 1 + ( ( W.rowZ( r ) - P.z ) / 6 ) ** 2 ); snd.to( snd.hum, 0.022 * Math.min( 1.6, hum ), 0.2 ); const d = vis.group.visible ? vis.group.position.distanceTo( W.camera.position ) : 99; snd.to( snd.bugs, T.id === 2 && G.playing && ! G.ended && ! snd.still && ! vis.group.visible && ! ghost.group.visible && P.z > - 160 ? 0.011 : 0, 0.10 ); snd.to( snd.near, vis.reveal.value > 0.3 ? 0 : 0.34 * clamp( 1 - d / 52, 0, 1 ), 0.7 );
 		if ( G.playing && ! G.ended ) {
 
 			const f = G.fear; if ( ( breathT -= dt ) < 0 ) { const len = lerp( 3.8, 1.5, f ); breathT = len; if ( f > 0.06 ) snd.breath( f, len ); }
@@ -612,13 +677,30 @@ function frame( now ) {
 function begin() {
 
 	snd.start(); $( 'title' ).hidden = true; $( 'deck' ).hidden = false; G.playing = true; G.clock = 0; refreshKeys(); fit(); $( 'view' ).focus( { preventScroll: true } );
-	P.z = 5; P.yaw = 0; P.pitch = 0.02; script();
+	P.z = 5; P.yaw = 0; P.pitch = 0.02; if ( T.id === 2 ) { two = tape2( A ); two.script(); } else script();
 
 }
-$( 'play' ).onclick = begin; $( 'again' ).onclick = () => location.reload();
-$( 'stay' ).onclick = () => { $( 'end' ).hidden = true; G.free = true; P.limit = - 188; P.back = 5; goal( 'The lot is yours' ); refreshKeys(); };
+// what Tape 2's script needs from the engine
+const A = { G, P, seen, wait, tween, until, say, goal, dim, place, gone, turnTo, around, glitch, vanish, walkTo, read, ask, hold, wide, snd, aim, rand, pick, lampOf, pathX, soft, amb, opt, drawTrace, cutaway, rowGoal, rowRate, interpRow, setWalk, setFF, intro, outro, finish, wake, replay, seenBy, show, bearing,
+	get W() { return W; }, get U() { return U; }, get T() { return T; }, get vis() { return vis; }, get ghost() { return ghost; }, get cam() { return cam; } };
 
-W.stool.position.set( 0.95, 0, - 77 ); applyOptions(); fit();
+$( 'play' ).onclick = begin;
+const rewindTo = id => { location.hash = id === 2 ? '#tape2' : ''; location.reload(); };
+$( 'again' ).onclick = () => rewindTo( T.id ); $( 'next' ).onclick = () => rewindTo( 3 - T.id );
+$( 'stay' ).onclick = () => { $( 'end' ).hidden = true; G.free = true; P.limit = - 188; P.back = 5; goal( T.id === 2 ? 'The road is yours' : 'The lot is yours' ); refreshKeys(); };
+
+// the title screen: two cassettes, and the place each one was filmed behind them
+function label() {
+
+	document.querySelectorAll( '[data-tape]' ).forEach( e => { e.hidden = + e.dataset.tape !== T.id; } );
+	for ( const n of [ 1, 2 ] ) $( 'pick' + n ).setAttribute( 'aria-pressed', n === T.id );
+	$( 'view' ).setAttribute( 'aria-label', T.id === 2 ? 'Camcorder view of a foggy road through pine woods at night' : 'Camcorder view of a foggy parking lot at night' ); $( 'next' ).textContent = T.id === 2 ? 'Play Tape 1' : 'Play Tape 2';
+
+}
+function setScene() { if ( T.id === 1 ) W.stool.position.set( 0.95, 0, - 77 ); label(); applyOptions(); fit(); }
+for ( const n of [ 1, 2 ] ) $( 'pick' + n ).onclick = () => { if ( n === T.id || G.playing ) return; load( n ); setScene(); tick( 0.016 ); W.render(); };
+
+setScene();
 Promise.race( [ document.fonts?.load( '40px VT323' ) || Promise.resolve(), new Promise( r => setTimeout( r, 2500 ) ) ] ).then( () => { if ( document.fonts?.check( '40px VT323' ) ) osdFont = 'VT323, monospace'; osdKey = ''; drawOSD(); } ).catch( () => {} );
 tick( 0.016 ); W.render(); showTier( dev ? 'test mode' : 'measuring…' ); const ready = () => { $( 'play' ).disabled = false; $( 'play' ).textContent = 'Play the tape'; };
-if ( dev ) window.__u = { G, P, W, U, tick, vis, opt, rowNow, rowGoal, fit, begin, setTier: k => { auto = false; setTier( k ); }, snd, dirs, EVENTS, back, place, gone, blackout, cutaway, headlights, director, aim }, ready(); else requestAnimationFrame( t => { prev = t; $( 'play' ).textContent = 'Checking graphics…'; frame( t ); check().then( ready ); } );
+if ( dev ) window.__u = { G, P, get W() { return W; }, get U() { return U; }, get vis() { return vis; }, get ghost() { return ghost; }, get two() { return two; }, get T() { return T; }, seen, A, turnTo, tick, opt, rowNow, rowGoal, fit, begin, setTier: k => { auto = false; setTier( k ); }, snd, dirs, EVENTS, back, place, gone, blackout, cutaway, headlights, director, aim }, ready(); else requestAnimationFrame( t => { prev = t; $( 'play' ).textContent = 'Checking graphics…'; frame( t ); check().then( ready ); } );

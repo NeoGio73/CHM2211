@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Row 1710</title>
-<meta name="description" content="Row 1710 is a first-person horror game for Organic Chemistry 2, seen through an old camcorder in a foggy parking lot. Rows of lamps are an infrared spectrum, two shadows are a mass spectrum, and knocks on glass are a proton NMR. The player reads each one to name the thing in the fog, which comes closer after a wrong answer. Random shapes move in the distance. No death, no gore. Also: Unknown, spectroscopy game, found footage, three.js.">
+<meta name="description" content="Row 1710 is a first-person horror game for Organic Chemistry 2, seen through an old camcorder. Tape 1 is a foggy parking lot: rows of lamps are an infrared spectrum, two shadows are a mass spectrum, and knocks on glass are a proton NMR. Tape 2, Weigh Station, is a road through pine woods: a truck scale is the mass spectrum and seven ringing pay phones are the carbon-13 NMR. The player reads each one to name the thing in the fog, which comes closer after a wrong answer. No death, no gore. Also: Unknown, spectroscopy game, found footage, three.js.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=VT323&family=Permanent+Marker&family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
 <style>
@@ -27,7 +27,7 @@ canvas#view { position: absolute; inset: 0; width: 100%; height: 100%; display: 
 #caption.on { opacity: 1; }
 #side { grid-column: 2; grid-row: 1 / span 2; width: 326px; }
 #trace { display: block; width: 100%; height: 152px; background: rgba(6,6,8,.76); border: 1px solid var(--line); }
-.nmr #trace { height: 236px; }
+.nmr #trace { height: 236px; } .c13 #trace { height: 190px; }
 #keys { grid-column: 1; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 #keys button { min-height: 46px; padding: 0 18px; background: rgba(12,11,13,.8); border: 1px solid #6c6870; border-radius: 3px; }
 #keys #walk { min-width: 120px; font-weight: 700; border-color: var(--lamp); }
@@ -55,6 +55,9 @@ canvas#view { position: absolute; inset: 0; width: 100%; height: 100%; display: 
 #clues li::before { content: "✓"; position: absolute; left: 0; color: var(--right); }
 .sheet { position: fixed; inset: 0; z-index: 8; overflow: auto; display: flex; padding: 20px 16px calc(24px + env(safe-area-inset-bottom)); background: linear-gradient(rgba(0,0,0,.18), rgba(0,0,0,.6)); }
 .tape { margin: auto; width: min(560px, 100%); }
+/* two cassettes on the shelf */
+.shelf { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0 0 14px; } .shelf button { min-height: 58px; padding: 8px 12px; text-align: left; line-height: 1.25; background: #1a181c; border: 1px solid #55515a; border-left: 8px solid #55515a; border-radius: 3px; } .shelf b { display: block; } .shelf span { font-size: 14px; color: var(--dim); }
+.shelf button[aria-pressed=true] { border-color: var(--lamp); background: #2a2014; } .shelf button[aria-pressed=true] span { color: var(--ink); }
 /* the title is the sticker on the cassette */
 .label { background: #f3f2ec; color: #16151a; padding: 16px 20px 14px; transform: rotate(-1.1deg); box-shadow: 0 18px 60px #000, inset 0 0 0 1px #fff; border-radius: 5px; border-bottom: 15px solid #c33d2b; }
 .label .rule { border-bottom: 1.5px solid #b9b6ac; padding: 2px 0; min-height: 40px; display: flex; justify-content: space-between; align-items: end; gap: 12px; }
@@ -76,11 +79,11 @@ canvas#view { position: absolute; inset: 0; width: 100%; height: 100%; display: 
 	#game { grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); background: var(--deck); }
 	#deck { grid-area: 2 / 1; grid-template-columns: minmax(0, 1fr); padding: 10px 14px calc(14px + env(safe-area-inset-bottom)); gap: 10px; }
 	#caption { grid-column: 1; grid-row: 1; background: none; min-height: 3.1em; padding: 0 2px; display: flex; align-items: center; font-size: 17px; }
-	#side { grid-column: 1; grid-row: 2; width: 100%; } #trace { height: 128px; } .nmr #trace { height: 178px; }
-	#keys { grid-row: 3; } #keys button { min-height: 52px; } #keys #walk { flex: 1 1 104px; min-width: 0; } #goal { order: -1; flex: 1 1 100%; padding: 0; min-height: 22px; } #keys button { padding: 0 12px; } #ask #trace { height: 96px; } .nmr #ask #trace { height: 206px; }
-	#ask { grid-area: 1 / 1 / 3 / 2; place-self: end stretch; width: auto; margin: 0; border-width: 1px 0 0; max-height: 68%; padding: 16px 16px calc(18px + env(safe-area-inset-bottom)); } .nmr #ask { max-height: 76%; }
+	#side { grid-column: 1; grid-row: 2; width: 100%; } #trace { height: 128px; } .nmr #trace { height: 178px; } .c13 #trace { height: 158px; }
+	#keys { grid-row: 3; } #keys button { min-height: 52px; } #keys #walk { flex: 1 1 104px; min-width: 0; } #goal { order: -1; flex: 1 1 100%; padding: 0; min-height: 22px; } #keys button { padding: 0 12px; } #ask #trace { height: 96px; } .nmr #ask #trace { height: 206px; } .c13 #ask #trace { height: 170px; }
+	#ask { grid-area: 1 / 1 / 3 / 2; place-self: end stretch; width: auto; margin: 0; border-width: 1px 0 0; max-height: 68%; padding: 16px 16px calc(18px + env(safe-area-inset-bottom)); } .nmr #ask, .c13 #ask { max-height: 76%; }
 }
-@media (max-height: 520px) and (orientation: landscape) { #trace { height: 104px; } .nmr #trace { height: 140px; } #side { width: 250px; } #caption { font-size: 16px; } #goal { display: none; } #ask { width: min(500px, 56vw); margin: 6px 10px; padding: 12px 16px; } #opts { gap: 5px; } #opts button { min-height: 42px; } }
+@media (max-height: 520px) and (orientation: landscape) { #trace { height: 104px; } .nmr #trace, .c13 #trace { height: 140px; } #side { width: 250px; } #caption { font-size: 16px; } #goal { display: none; } #ask { width: min(500px, 56vw); margin: 6px 10px; padding: 12px 16px; } #opts { gap: 5px; } #opts button { min-height: 42px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 </style>
 </head>
@@ -116,16 +119,18 @@ canvas#view { position: absolute; inset: 0; width: 100%; height: 100%; display: 
 	<div class="tape">
 		<div class="label">
 			<div class="rule"><h1>Row 1710</h1><small>T-120</small></div>
-			<div class="rule"><span class="hand">Lot C, Fri 4:12 AM</span><small>CHM 2211</small></div>
+			<div class="rule"><span class="hand" data-tape="1">Lot C, Fri 4:12 AM</span><span class="hand" data-tape="2" hidden>Weigh Station, Sat 3:40 AM</span><small>CHM 2211</small></div>
 		</div>
 		<div class="box">
-			<p>You came in before dawn to finish your unknown. The lamps in the lot are going out, one row at a time, and the rows are numbered in cm⁻¹. Something in the fog is absorbing them. Read its spectra and give it a name.</p>
+			<div class="shelf" role="group" aria-label="Choose a tape"><button type="button" id="pick1" aria-pressed="true"><b>Tape 1</b><span>Parking lot</span></button><button type="button" id="pick2" aria-pressed="false"><b>Tape 2</b><span>Weigh station</span></button></div>
+			<p data-tape="1">You came in before dawn to finish your unknown. The lamps in the lot are going out, one row at a time, and the rows are numbered in cm⁻¹. Something in the fog is absorbing them. Read its spectra and give it a name.</p>
+			<p data-tape="2" hidden>Your car has quit on a road through the pines. The rows of lamps out here are numbered, too, and there is something between the trees that you can only see some of the time. Up ahead are a truck scale and a row of pay phones. Read its spectra and give it a name.</p>
 			<p>Dark, tense, a few jumps, no gore, and nobody dies. A wrong answer rewinds the tape, and when the picture comes back, it is closer.</p>
 			<label class="tog"><input type="checkbox" id="oLights"> Lights-on mode: brighter, less fog, no jumps</label>
 			<label class="tog"><input type="checkbox" id="oCalm"> Reduced motion: no camera sway or tape noise</label>
 			<div class="gfx"><span>Graphics</span><div class="tiers" id="tiers" role="group" aria-label="Graphics quality"></div><p id="gfx"></p></div>
 			<button id="play" class="big" disabled>Loading the lot…</button>
-			<p class="note" id="info">About 6 minutes. Best with headphones and the lights off. The sounds that matter have captions.</p>
+			<p class="note" id="info"><span data-tape="1">About 6 minutes.</span><span data-tape="2" hidden>About 8 minutes. Adds ¹³C NMR and how a molecule breaks in the mass spectrometer.</span> Best with headphones and the lights off. The sounds that matter have captions.</p>
 		</div>
 	</div>
 </section>
@@ -145,10 +150,11 @@ canvas#view { position: absolute; inset: 0; width: 100%; height: 100%; display: 
 <section id="end" class="sheet" aria-label="End of tape" hidden>
 	<div class="tape">
 		<div class="label">
-			<div class="rule"><span class="name">2-Bromopropanoic acid</span></div>
-			<div class="rule"><span class="hand">C₃H₅BrO₂, identified</span><small id="miss"></small></div>
+			<div class="rule"><span class="name" data-tape="1">2-Bromopropanoic acid</span><span class="name" data-tape="2" hidden>4′-Methylacetophenone</span></div>
+			<div class="rule"><span class="hand"><span data-tape="1">C₃H₅BrO₂</span><span data-tape="2" hidden>C₉H₁₀O</span>, identified</span><small id="miss"></small></div>
 		</div>
 		<div class="box">
+			<div data-tape="1">
 			<h2>What was real</h2>
 			<ul>
 				<li>Two shadows, one height. The published mass spectrum lists m/z 152 at 5.5% and m/z 154 at 5.3% of the base peak.</li>
@@ -162,8 +168,29 @@ canvas#view { position: absolute; inset: 0; width: 100%; height: 100%; display: 
 				<li>The infrared rows follow typical band positions, not one recorded spectrum, and the lamps exaggerate the contrast.</li>
 				<li>Splitting is spacing in frequency, not knocks in time. The marks on the glass are spread out, and the four small ones are drawn taller, so you can read them: 6.9 Hz is only 0.077 ppm at 90 MHz.</li>
 			</ul>
-			<p class="note">Mass and NMR data: SDBS (AIST, Japan), as listed for CAS 598-72-1 by <a href="https://www.chemicalbook.com/SpectrumEN_598-72-1_MS.htm" target="_blank" rel="noopener">ChemicalBook</a>. This is a first tape, so there is no completion code yet.</p>
+			<p class="note">Mass and NMR data: SDBS (AIST, Japan), as listed for CAS 598-72-1 by <a href="https://www.chemicalbook.com/SpectrumEN_598-72-1_MS.htm" target="_blank" rel="noopener">ChemicalBook</a>. There is no completion code yet.</p>
+			</div>
+			<div data-tape="2" hidden>
+			<h2>What was real</h2>
+			<ul>
+				<li>1685 cm⁻¹. A C=O next to a ring absorbs 20 to 30 cm⁻¹ lower than one that isn’t.</li>
+				<li>It is flat. In the calculated shape used here, every C and O lies within 0.03 Å of one plane.</li>
+				<li>The scale. The published mass spectrum has m/z 134 at 32%, 119 at 100% and 91 at 66% of the base peak. Only charged pieces are detected; the CH₃ and the CO leave with no charge.</li>
+				<li>The knocks. ¹H NMR in CDCl₃ at 400 MHz: δ 7.84 ppm (2 H), 7.23 ppm (2 H), 2.54 ppm (3 H) and 2.38 ppm (3 H).</li>
+				<li>The phones. ¹³C NMR in CDCl₃: δ 198.0, 144.0, 134.8, 129.4, 128.6, 26.7 and 21.8 ppm. Seven signals, nine carbons.</li>
+				<li>The flowers. This compound smells like hawthorn and mimosa blossom, and it is used in soap perfumes.</li>
+			</ul>
+			<h2>What was fiction</h2>
+			<ul>
+				<li>Lamps give off visible light, and the sample sits in the beam. The infrared rows follow typical band positions, not one recorded spectrum, and the lamps exaggerate the contrast.</li>
+				<li>A mass spectrometer doesn’t watch one molecule fall apart. It ionizes a huge number of them, and each peak counts the pieces of one mass.</li>
+				<li>Carbons don’t ring one after another; a modern NMR records them all at once. How loud each phone rang was a choice: carbons with no H usually give shorter lines.</li>
+				<li>The marks on the trailer are spread out so you can read them. The real splitting is 8.2 Hz, only 0.02 ppm at 400 MHz.</li>
+			</ul>
+			<p class="note">Mass and ¹H NMR data: SDBS (AIST, Japan), as listed for CAS 122-00-9 by <a href="https://www.chemicalbook.com/SpectrumEN_122-00-9_MS.htm" target="_blank" rel="noopener">ChemicalBook</a>. ¹³C NMR: US patent 10,538,509, Example 25. Smell: <a href="https://m.chemicalbook.com/CASEN_122-00-9.htm" target="_blank" rel="noopener">ChemicalBook</a>. There is no completion code yet.</p>
+			</div>
 			<button id="again" class="big">Play the tape again</button>
+			<button id="next" class="quiet">Play Tape 2</button>
 			<button id="stay" class="quiet">Stay and look around</button>
 		</div>
 	</div>

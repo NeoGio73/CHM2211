@@ -20,6 +20,14 @@ export class Sound {
 		// the visitor: two low tones that beat against each other as it gets near
 		this.near = c.createGain(); this.near.gain.value = 0; this.near.connect( this.out );
 		for ( const f of [ 46, 47.3, 69.4, 92.9 ] ) { const o = c.createOscillator(), a = c.createGain(); o.frequency.value = f; a.gain.value = f > 60 ? 0.2 : 0.5; o.connect( a ).connect( this.near ); o.start(); }
+		// night insects, for the road. They go quiet when something is near
+		this.bugs = c.createGain(); this.bugs.gain.value = 0; this.bugs.connect( this.bed );
+		for ( const [ f, chirp, trill, pan ] of [ [ 4350, 1.9, 46, - 0.6 ], [ 4720, 2.6, 39, 0.5 ], [ 3900, 1.3, 58, 0.1 ] ] ) {
+
+			const o = c.createOscillator(), a = c.createGain(), b = c.createGain(), l = c.createOscillator(), la = c.createGain(), m = c.createOscillator(), ma = c.createGain(), p = c.createStereoPanner?.() || c.createGain();
+			o.frequency.value = f; l.frequency.value = trill; la.gain.value = 0.5; a.gain.value = 0.5; l.connect( la ).connect( a.gain ); m.frequency.value = chirp; ma.gain.value = 0.5; b.gain.value = 0.35; m.connect( ma ).connect( b.gain ); if ( p.pan ) p.pan.value = pan; o.connect( a ).connect( b ).connect( p ).connect( this.bugs ); o.start(); l.start(); m.start();
+
+		}
 		// a rising strain while you hold the frame on it
 		this.strain = c.createGain(); this.strain.gain.value = 0; const sf = this.strainF = c.createBiquadFilter(); sf.type = 'lowpass'; sf.frequency.value = 300; sf.Q.value = 3; sf.connect( this.strain ).connect( this.out );
 		for ( const f of [ 110, 116.5, 164.8, 174.6, 233.1 ] ) { const o = c.createOscillator(), a = c.createGain(), l = c.createOscillator(), lg = c.createGain(); o.type = 'sawtooth'; o.frequency.value = f; l.frequency.value = 0.3 + f % 7 / 10; lg.gain.value = 2.2; l.connect( lg ).connect( o.frequency ); a.gain.value = 0.16; o.connect( a ).connect( sf ); o.start(); l.start(); }
@@ -36,7 +44,7 @@ export class Sound {
 	level( v, t = 0.4 ) { this.to( this.out, v, t ); }
 
 	// loudness trims, set by rendering each sound and measuring it
-	k( name, f ) { const was = this.trim; this.trim = ( { breath: 3.4, skitter: 6, drop: 6, static: 2.6, relay: 5, knock: 3.0, drag: 0.9, flood: 2.4, lampOff: 1.6, whisper: 1.8, creak: 1.7, scrape: 1.6, cry: 2.6, other: 1.5, sting: 1.35, step: 6 } )[ name ] || 1; f(); this.trim = was; }
+	k( name, f ) { const was = this.trim; this.trim = ( { breath: 3.4, skitter: 6, drop: 6, static: 2.6, relay: 5, knock: 3.0, drag: 0.9, flood: 2.4, lampOff: 1.6, whisper: 1.8, creak: 1.7, scrape: 1.6, cry: 2.6, other: 1.5, sting: 1.35, step: 6, ring: 6.5, snap: 8, printer: 9 } )[ name ] || 1; f(); this.trim = was; }
 
 	burst( { buf = this.white, type = 'bandpass', f = 600, f2 = f, q = 1, g = 0.2, a = 0.005, d = 0.2, pan = 0, at = 0, to } ) {
 
@@ -97,9 +105,19 @@ export class Sound {
 	scrape( r, s = 1.8 ) { if ( ! this.ctx ) return; const to = this.at( r ); for ( let i = 0; i < s * 9; i ++ ) this.burst( { f: 900 + Math.random() * 900, f2: 700, q: 5, g: 0.34 + Math.random() * 0.3, a: 0.012, d: 0.10, at: i / 9 + Math.random() * 0.04, to } ); this.burst( { buf: this.brown, type: 'bandpass', f: 240, q: 1.4, g: 1.2, a: 0.1, d: s, to } ); }
 	cry( pan = 0 ) { for ( const [ f, k ] of [ [ 640, 1 ], [ 655, 0.8 ], [ 1290, 0.35 ] ] ) this.tone( { f, f2: f * 0.56, g: 0.020 * k, a: 0.35, d: 2.6, type: 'sawtooth', pan } ); this.burst( { f: 1500, f2: 600, q: 6, g: 0.03, a: 0.4, d: 2.2, pan } ); }
 	squeak( pan = 0 ) { for ( let i = 0; i < 3; i ++ ) this.tone( { f: 1180 + i * 140, f2: 1520 - i * 90, g: 0.022, a: 0.05, d: 0.13, type: 'triangle', pan, at: i * 0.19 } ); } // a fingertip on wet glass
+	// an old pay phone: two gongs, struck about 20 times a second
+	ring( r, g = 0.6, d = 1.4, at = 0 ) {
+
+		const c = this.ctx; if ( ! c ) return; const to = this.at( r ), t = c.currentTime + 0.01 + at, v = c.createGain(), am = c.createGain(), l = c.createOscillator(), la = c.createGain(); g *= this.trim || 1;
+		am.gain.value = 0.62; l.type = 'square'; l.frequency.value = 20; la.gain.value = 0.38; l.connect( la ).connect( am.gain ); v.gain.setValueAtTime( 0, t ); v.gain.linearRampToValueAtTime( g, t + 0.012 ); v.gain.setValueAtTime( g, t + d ); v.gain.exponentialRampToValueAtTime( 0.0004, t + d + 0.7 );
+		for ( const [ f, k ] of [ [ 1046, 0.30 ], [ 1322, 0.26 ], [ 2690, 0.10 ], [ 3405, 0.07 ], [ 523, 0.06 ] ] ) { const o = c.createOscillator(), a = c.createGain(); o.frequency.value = f; a.gain.value = k; o.connect( a ).connect( am ); o.start( t ); o.stop( t + d + 0.8 ); } am.connect( v ).connect( to ); l.start( t ); l.stop( t + d + 0.8 );
+
+	}
+	snap( r ) { if ( ! this.ctx ) return; const to = this.at( r ); for ( const [ at, f, g ] of [ [ 0, 1500, 1 ], [ 0.045, 760, 0.8 ], [ 0.12, 2100, 0.4 ] ] ) this.burst( { f, q: 1.6, g: g * 0.7, a: 0.001, d: 0.06, at, to } ); this.tone( { f: 160, f2: 70, g: 0.35, a: 0.002, d: 0.09, to } ); }
+	printer() { for ( let i = 0; i < 22; i ++ ) this.burst( { f: i % 4 === 3 ? 700 : 1900, q: 5, g: 0.06, a: 0.002, d: 0.03, at: i * 0.075 } ); }
 	relay( pan = 0 ) { this.burst( { f: 1700, q: 3, g: 0.12, a: 0.001, d: 0.04, pan } ); this.tone( { f: 180, f2: 90, g: 0.10, d: 0.08, pan } ); }
 
 }
 
 // every named sound goes through its trim
-for ( const n of [ 'breath', 'skitter', 'drop', 'static', 'relay', 'knock', 'drag', 'flood', 'lampOff', 'whisper', 'creak', 'scrape', 'cry', 'other', 'sting', 'step' ] ) { const f = Sound.prototype[ n ]; Sound.prototype[ n ] = function ( ...a ) { this.k( n, () => f.apply( this, a ) ); }; }
+for ( const n of [ 'breath', 'skitter', 'drop', 'static', 'relay', 'knock', 'drag', 'flood', 'lampOff', 'whisper', 'creak', 'scrape', 'cry', 'other', 'sting', 'step', 'ring', 'snap', 'printer' ] ) { const f = Sound.prototype[ n ]; Sound.prototype[ n ] = function ( ...a ) { this.k( n, () => f.apply( this, a ) ); }; }
