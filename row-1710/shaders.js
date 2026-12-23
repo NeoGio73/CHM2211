@@ -7,10 +7,17 @@ export const ROW_COUNT = 17, LAMP_H = 8.2, Z0 = - 12, DZ = 9, X_IN = 7.5, X_OUT 
 export const LIGHTS = /* glsl */`
 #define ROWS ${ ROW_COUNT }
 uniform float uRow[ROWS];
+uniform vec3 uFloodC;
+#define FLOODC uFloodC
 uniform float uLampI, uSigma, uTime, uFlood, uLobby, uTorch;
 uniform int uSides;
 uniform vec3 uFloodP, uAmb, uAmbTop, uCamP, uCamD;
-const vec3 SODIUM = vec3(1.0, 0.375, 0.055), EMBER = vec3(1.0, 0.17, 0.02), COLD = vec3(0.80, 0.94, 1.0), HALIDE = vec3(1.0, 0.97, 0.88);
+#ifdef HALL
+const vec3 SODIUM = vec3(1.0, 0.60, 0.235), EMBER = vec3(1.0, 0.26, 0.04); // light bulbs, not street lamps
+#else
+const vec3 SODIUM = vec3(1.0, 0.375, 0.055), EMBER = vec3(1.0, 0.17, 0.02);
+#endif
+const vec3 COLD = vec3(0.80, 0.94, 1.0), HALIDE = vec3(1.0, 0.97, 0.88);
 #ifdef ROAD
 #define LOBX 5.2
 #define LOBY 2.7
@@ -19,6 +26,10 @@ float sideX(int s){ return s==0 ? -5.2 : 5.2; }
 #define LOBX 5.2
 #define LOBY 2.7
 float sideX(int s){ return s==0 ? -2.6 : 2.6; }
+#elif defined(HALL)
+#define LOBX 1.0
+#define LOBY 2.3
+float sideX(int s){ return 0.; }
 #else
 #define LOBX 8.5
 #define LOBY 2.3
@@ -28,6 +39,12 @@ float sideX(int s){ return s==0 ? -${ X_IN.toFixed( 1 ) } : s==1 ? ${ X_IN.toFix
 #define LAMPY 5.0
 uniform float uSun;
 const vec3 SUND=vec3(.0447,.0547,-.9975), DAWN=vec3(1.0,.50,.20);
+#elif defined(HALL)
+#define LAMPY 2.36
+// one open doorway: ( which wall: 1 is x, 2 is z; where the wall is; middle of the opening; half its width ). Light from uFlood goes through it and nowhere else
+uniform vec4 uPort; uniform float uOpen, uSun;
+float port(vec3 P, vec3 L){ if(uPort.x<.5) return 1.; bool X=uPort.x<1.5; float a=X?P.x:P.z, b=X?L.x:L.z; if((a-uPort.y)*(b-uPort.y)>0.) return 1.; vec3 q=mix(P,L,(uPort.y-a)/(b-a)); return smoothstep(.05,-.03,abs((X?q.z:q.x)-uPort.z)-uPort.w)*smoothstep(.05,-.03,q.y-2.03); }
+float inHall(vec3 P){ return abs(P.x)>1.80 ? 0. : P.z<-164.06 ? uOpen*smoothstep(-168.,-164.,P.z) : 1.; } // the hall lights stay in the hall
 #else
 #define LAMPY ${ LAMP_H.toFixed( 1 ) }
 #endif
@@ -64,26 +81,42 @@ vec3 surfaceLight(vec3 P, vec3 N, vec3 V, float gloss, out vec3 spec){
 	float a=0., b=0., sa=0.;
 	for(int r=0;r<ROWS;r++){
 		float k=uRow[r]; if(k<.004) continue;
-		float dz=${ Z0.toFixed( 1 ) }-float(r)*${ DZ.toFixed( 1 ) }-P.z; if(abs(dz)>38.) continue;
+		float dz=${ Z0.toFixed( 1 ) }-float(r)*${ DZ.toFixed( 1 ) }-P.z;
+		#ifdef HALL
+		if(abs(dz)>21.) continue;
+		#else
+		if(abs(dz)>38.) continue;
+		#endif
 		for(int s=0;s<4;s++){
 			if(s>=uSides) break;
 			vec3 L=lampAt(r,s)-P; float d2=dot(L,L), d=sqrt(d2); L/=d;
+			#ifdef HALL
+			float down=.55+.45*smoothstep(-.3,.6,L.y);
+			#else
 			float down=smoothstep(-.1,.5,L.y);
+			#endif
 			float e=k*down*exp(-uSigma*d)/max(d2,.8);
 			float nl=max((dot(N,L)+.12)/1.12,0.)*e;
 			a+=nl; b+=nl*k;
 			if(gloss>0.) sa+=e*pow(max(dot(N,normalize(L+V)),0.),90.)*gloss*14.;
 		}
 	}
+	#ifdef HALL
+	{ float o=inHall(P); a*=o; b*=o; sa*=o; }
+	#endif
 	vec3 c=(EMBER*(a-b)*.45+SODIUM*b)*uLampI;
 	spec=SODIUM*min(sa*uLampI*.4,.5);
 	vec3 L=uFloodP-P; float d2=dot(L,L), d=sqrt(d2); L/=d;
+	#ifdef HALL
+	float fl=uFlood*port(P,uFloodP); c+=FLOODC*fl*max(dot(N,L)*.9+.1,0.)*exp(-uSigma*.6*d)/max(d2,.15); if(gloss>0.) spec+=FLOODC*fl*pow(max(dot(N,normalize(L+V)),0.),90.)*gloss*4./max(d2,1.);
+	#else
 	c+=HALIDE*uFlood*max(dot(N,L),0.)*exp(-uSigma*.6*d)/d2;
 	if(gloss>0.) spec+=HALIDE*uFlood*pow(max(dot(N,normalize(L+V)),0.),90.)*gloss*10./d2;
 	for(int i=-1;i<=1;i++){
 		L=vec3(float(i)*LOBX,LOBY,${ ( FRONT_Z + 0.6 ).toFixed( 1 ) })-P; d2=dot(L,L); d=sqrt(d2); L/=d;
 		c+=COLD*uLobby*34.*max((dot(N,L)+.2)/1.2,0.)*exp(-uSigma*d)/max(d2,2.);
 	}
+	#endif
 	L=uCamP+vec3(.12,.16,0.)-P; d2=dot(L,L); d=sqrt(d2); L/=d;
 	float cone=smoothstep(.80,.97,dot(-L,uCamD));
 	c+=HALIDE*uTorch*cone*max(dot(N,L),0.)/max(d2,1.);
@@ -102,6 +135,9 @@ float scat(vec3 ro, vec3 rd, float t0, float t1, vec3 L, float shade){
 	float arc=atan((t1-b)/h)-atan((t0-b)/h);
 	float tc=clamp(b,t0,t1); vec3 c=ro+rd*tc-L;
 	float dn=mix(1., smoothstep(.62,-.55,c.y/(length(c)+.01))*.94+.06, shade);
+	#ifdef HALL
+	dn=1.;
+	#endif
 	return arc/h*exp(-uSigma*(1.55*(tc-t0)+1.5*h))*dn;
 }
 vec3 fogLight(vec3 ro, vec3 rd, float t0, float t1){
@@ -112,8 +148,13 @@ vec3 fogLight(vec3 ro, vec3 rd, float t0, float t1){
 	}
 	float g=.00068;
 	vec3 c=(EMBER*(a-b)*.40+SODIUM*b)*uLampI*g*.86;
+	#ifdef HALL
+	// light coming out of a doorway, one step at a time along the view, so that the beam has the shape of the door
+	if(uFlood>0.){ float T=min(t1,24.), s=0., o=h21(gl_FragCoord.xy+fract(uTime)*37.); for(int i=0;i<14;i++){ float t=mix(t0,T,(float(i)+o)/14.); vec3 p=ro+rd*t, L=uFloodP-p; s+=port(p,uFloodP)*exp(-uSigma*(t-t0+length(L)))/max(dot(L,L),.35); } c+=FLOODC*min(uFlood,9.)*g*1.15*s*max(T-t0,0.)/14.; }
+	#else
 	if(uFlood>0.) c+=HALIDE*uFlood*g*2.4*scat(ro,rd,t0,t1,uFloodP,0.)*(.07+.93*pow(max(dot(rd,normalize(uFloodP-ro)),0.),3.));
 	for(int i=-1;i<=1;i++) c+=COLD*uLobby*34.*g*scat(ro,rd,t0,t1,vec3(float(i)*LOBX,LOBY+.3,${ ( FRONT_Z + 0.9 ).toFixed( 1 ) }),0.);
+	#endif
 	// slow drifting banks
 	vec3 w=vec3(uTime*.35,uTime*.05,uTime*.12);
 	float n=n3((ro+rd*min(t1,7.))*.21+w)*.34+n3((ro+rd*min(t1,20.))*.12+w*.8)*.36+n3((ro+rd*min(t1,44.))*.07+w*.6)*.30;
@@ -136,12 +177,17 @@ vec3 fogLight(vec3 ro, vec3 rd, float t0, float t1){
 export const FULL_VERT = /* glsl */`varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }`;
 
 const RAY = /* glsl */`
-uniform sampler2D tDepth; uniform mat4 uInvVP; uniform vec3 uRo; varying vec2 vUv;
+uniform sampler2D tDepth; uniform mat4 uInvVP; uniform vec3 uRo; uniform vec4 uPlane; varying vec2 vUv;
 void ray(out vec3 rd, out float t0, out float t1){
 	float z=texture2D(tDepth,vUv).r;
 	vec4 w=uInvVP*vec4(vUv*2.-1.,z*2.-1.,1.); w.xyz/=w.w;
 	vec3 v=w.xyz-uRo; t1=length(v); rd=v/t1; if(z>=.99999) t1=260.;
-	t1=min(t1,260.); t0=uRo.y<0. && rd.y>0. ? min(-uRo.y/rd.y,t1) : 0.;
+	t1=min(t1,260.);
+	#ifdef HALL
+	t0=dot(uPlane.xyz,uPlane.xyz)>.5 ? clamp((uPlane.w-dot(uPlane.xyz,uRo))/dot(uPlane.xyz,rd),0.,t1) : 0.; // it starts at the mirror, not behind it
+	#else
+	t0=uRo.y<0. && rd.y>0. ? min(-uRo.y/rd.y,t1) : 0.;
+	#endif
 }`;
 
 // fog light alone, at reduced size; distance goes in alpha so the upsample can respect edges
@@ -197,11 +243,11 @@ void main(){
 }`;
 
 export const TAPE_FRAG = /* glsl */`
-uniform sampler2D tPic,tOsd; uniform vec2 uPic; uniform float uTime,uNoise,uRew,uBlue,uFade,uLens,uGain,uBand; varying vec2 vUv;
+uniform sampler2D tPic,tOsd; uniform vec2 uPic; uniform float uFlip,uFlipOsd,uTime,uNoise,uRew,uBlue,uFade,uLens,uGain,uBand; varying vec2 vUv;
 float h(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 vec3 pic(vec2 u){
-	vec3 c=mix(texture2D(tPic,clamp(u,.001,.999)).rgb,vec3(.055,.035,.86),uBlue);
-	vec4 o=texture2D(tOsd,u); return mix(c,o.rgb,o.a);
+	vec2 q=clamp(u,.001,.999); if(uFlip>.5) q.x=1.-q.x; vec3 c=mix(texture2D(tPic,q).rgb,vec3(.055,.035,.86),uBlue);
+	vec4 o=texture2D(tOsd,vec2(uFlipOsd>.5?1.-u.x:u.x,u.y)); return mix(c,o.rgb,o.a);
 }
 float Y(vec3 c){ return dot(c,vec3(.299,.587,.114)); }
 void main(){
@@ -351,13 +397,18 @@ void main(){
 
 // lobby glass: fogged from inside, with the marks each knock leaves
 export const GLASS_FRAG = LIGHTS + SURFACE + /* glsl */`
-varying vec3 vP; varying vec2 vUv; uniform sampler2D tMarks,tInside; uniform float uShape,uWash,uWashA;
+varying vec3 vP; varying vec2 vUv; uniform sampler2D tMarks,tInside; uniform float uShape,uWash,uWashA,uSteam,uPalm; uniform vec2 uPalmAt;
 void main(){
 	#ifdef PIER
 	{ float m=texture2D(tMarks,vUv).r, e=uWash-vUv.x-.05*n2(vec2(vUv.y*9.,uTime*.4))-.025*n2(vec2(vUv.y*31.,uTime)), w=smoothstep(0.,.03,e)*uWashA*smoothstep(0.,.12,vUv.y)*smoothstep(1.,.88,vUv.y), foam=smoothstep(.0,.012,e)*smoothstep(.07,.012,e)*uWashA;
 	vec3 V=normalize(cameraPosition-vP), sp, N=normalize(vec3((n2(vP.xz*5.+uTime*vec2(1.6,.4))-.5)*.5*(w+.15),1.,(n2(vP.zx*5.+uTime)-.5)*.5*(w+.15)));
 	vec3 l=surfaceLight(vP,N,V,1.3,sp), refl=(uAmb+uAmbTop)*2.+SODIUM*rowNear(vP.z)*uLampI*.0009; float fr=.04+.96*pow(clamp(1.-V.y,0.,1.),4.);
 	gl_FragColor=vec4(vec3(.0025)+(min(sp,vec3(.10))*w+min(sp,vec3(.035))*m*(1.-w)+refl*fr*max(m*.35,w))+foam*l*.12,max(max(m*.90,w*.50),foam*.8)); return; }
+	#endif
+	#ifdef HALL
+	{ vec4 m=texture2D(tMarks,vUv); vec2 e=min(vUv,1.-vUv); float n=fbm(vP.xy*vec2(5.,3.)), fine=n2(vP.xy*160.), run=smoothstep(.72,.80,n2(vec2(vP.x*38.,vP.y*1.3+uTime*.05)))*smoothstep(.2,.7,n); // steam, and the runs in it
+	float st=clamp((.80+.30*(n-.5)-.35*run)*uSteam,0.,1.); float mk=smoothstep(.10,.55,m.r); st*=1.-uPalm*smoothstep(.95,.60,length((vUv-uPalmAt)*vec2(1.9,1.)*2.2+(n-.5)*.35));
+	vec3 sp, l=surfaceLight(vP+vec3(0.,0.,.25),vec3(0.,0.,1.),normalize(cameraPosition-vP),0.,sp); gl_FragColor=vec4(mix(l*(.040+.010*fine),l*.002,mk),max(st*.93*(1.-mk),mk*.80*uSteam)); return; }
 	#endif
 	float n=fbm(vP.xy*vec2(1.4,1.0)), top=smoothstep(0.,1.2,vP.y);
 	float frost=.62+.22*n; vec4 mk=texture2D(tMarks,vUv); frost=mix(frost,.10,mk.g);
@@ -379,7 +430,7 @@ export const VISITOR_FRAG = LIGHTS + SURFACE + /* glsl */`
 varying vec3 vP,vN,vC; uniform float uReveal,uSil;
 void main(){
 	if(uSil>.5){ gl_FragColor=vec4(1.); return; }
-	#ifdef PIER
+	#if defined(PIER) || defined(HALL)
 	if(h21(gl_FragCoord.xy+floor(uTime*30.)*7.)>=uReveal) discard; // nothing to see until it is named
 	#endif
 	vec3 V=normalize(cameraPosition-vP), N=dot(vN,vN)>1e-6?normalize(vN):V, sp; vec3 c=vC*.318*surfaceLight(vP,N,V,.35,sp)*2.9+vC*.22+sp;
@@ -429,21 +480,73 @@ export const SPRAY_FRAG = /* glsl */`varying vec3 vL; varying float vA; void mai
 // The thing on the pier, when water is running down it: one skin around the whole skeleton, found by stepping along the view ray.
 // bones: [ atom, atom, radius, radius ]
 export const BODY_VERT = /* glsl */`varying vec3 vP; void main(){ vec4 w=modelMatrix*vec4(position,1.); vP=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`;
-export const BODY_FRAG = bones => LIGHTS + SURFACE + /* glsl */`
-varying vec3 vP; uniform mat4 projectionMatrix; uniform float uWater,uReveal; uniform vec4 uAtoms[21]; uniform vec4 uBall;
+export const BODY_FRAG = ( bones, count ) => LIGHTS + SURFACE + /* glsl */`
+varying vec3 vP; uniform mat4 projectionMatrix; uniform float uWater,uReveal; uniform vec4 uAtoms[${ count }]; uniform vec4 uBall;
 float cap(vec3 p,vec3 a,vec3 b,float r0,float r1){ vec3 e=b-a, q=p-a; float h=clamp(dot(q,e)/dot(e,e),0.,1.); return length(q-e*h)-mix(r0,r1,h); }
 float smin(float a,float b,float k){ float h=max(k-abs(a-b),0.)/k; return min(a,b)-h*h*k*.25; }
 float body(vec3 p){ float s=uAtoms[0].w, d=9.;
-${ bones.map( ( [ a, b, r, q ] ) => `	d=smin(d,cap(p,uAtoms[${ a }].xyz,uAtoms[${ b }].xyz,${ r.toFixed( 3 ) }*s,${ q.toFixed( 3 ) }*s),.42*s);` ).join( ' ' ) }
+${ bones.map( ( [ a, b, r, q ] ) => `	d=smin(d,cap(p,uAtoms[${ a }].xyz,uAtoms[${ b }].xyz,${ r.toFixed( 3 ) }*s,${ q.toFixed( 3 ) }*s),${ count === 21 ? '.42' : '.24' }*s);` ).join( ' ' ) }
 	return d; }
 void main(){
 	vec3 ro=cameraPosition, rd=normalize(vP-ro); float b=dot(uBall.xyz-ro,rd), h=uBall.w*uBall.w-(dot(uBall.xyz-ro,uBall.xyz-ro)-b*b); if(h<0.) discard; h=sqrt(h);
 	float t=max(b-h,.15), e=b+h, d=1.; for(int i=0;i<44;i++){ d=body(ro+rd*t); if(d<.006||t>e) break; t+=d*.92; } if(d>.03) discard;
 	vec3 p=ro+rd*t; const vec2 q=vec2(.012,-.012); vec3 N=normalize(q.xyy*body(p+q.xyy)+q.yyx*body(p+q.yyx)+q.yxy*body(p+q.yxy)+q.xxx*body(p+q.xxx)), V=-rd, sp;
+	#ifdef HALL
+	// in the hall it has a skin: nearly black, damp, creased, with the light sliding off its edges
+	{ if(h21(gl_FragCoord.xy*1.3+fract(uTime)*61.)<uReveal*1.02) discard; float cr=n3(p*13.)*.5+n3(p*31.)*.5; N=normalize(N+(vec3(n3(p*17.),n3(p*17.+9.),n3(p*17.+21.))-.5)*.42); vec3 l=surfaceLight(p,N,V,.5,sp); float rim=pow(clamp(1.-dot(N,V),0.,1.),2.6);
+	vec3 c=l*mix(.0024,.0075,cr)*vec3(1.,.92,.86)+min(sp,vec3(.10))*.13+SODIUM*rowNear(p.z)*uLampI*rim*.0016*inHall(p)+(uAmb+uAmbTop)*rim*.5;
+	vec4 k=projectionMatrix*viewMatrix*vec4(p,1.); gl_FragDepth=clamp(k.z/k.w*.5+.5,0.,1.); gl_FragColor=vec4(c,1.); }
+	#else
 	// streams running down it, and a film that shows most at the edges
 	float lat=atan(N.x,N.z)*1.6+(p.x+p.z)*2.2, run=n2(vec2(lat*2.6,p.y*1.15+uTime*3.8))*.55+n2(vec2(lat*7.,p.y*2.6+uTime*6.5))*.45, rim=pow(clamp(1.-dot(N,V),0.,1.),1.8);
 	float a=(rim*1.15+smoothstep(.44,.70,run)*.80)*uWater*(1.-uReveal); if(a<.36+.20*h21(gl_FragCoord.xy*1.7+fract(uTime)*61.)) discard;
 	N=normalize(N+(vec3(n2(p.xy*11.+uTime*2.),n2(p.yz*11.+uTime*3.),n2(p.zx*11.))-.5)*.75); vec3 l=surfaceLight(p,N,V,1.4,sp);
 	vec3 c=l*.045+min(sp,vec3(.9))*1.5+(SODIUM*rowNear(p.z)*uLampI*.0022+(uAmb+uAmbTop)*3.+HALIDE*min(uFlood*.00045,.10)+DAWN*uSun*.25)*(.18+rim);
 	vec4 k=projectionMatrix*viewMatrix*vec4(p,1.); gl_FragDepth=clamp(k.z/k.w*.5+.5,0.,1.); gl_FragColor=vec4(c,1.);
+	#endif
 }`;
+
+
+// ---------- the motel ----------
+
+// carpet, with the row numbers woven into it
+export const CARPET_FRAG = LIGHTS + SURFACE + /* glsl */`
+varying vec3 vP; uniform sampler2D tNum;
+void main(){
+	vec2 p=vP.xz; float ax=abs(p.x), dist=length(cameraPosition-vP), f=1./(1.+dist*.12), pile=n2(p*210.)*f+.5*(1.-f), worn=smoothstep(.95,.15,ax+(fbm(p*1.3)-.5)*.9);
+	vec3 red=vec3(.150,.020,.018), navy=vec3(.022,.026,.050), gold=vec3(.34,.21,.075), c=red;
+	if(p.y>-164.05){
+		// a lattice of diamonds with a dot in each, and a border down both sides
+		vec2 q=vec2(p.x,p.y)/.42; vec2 r=vec2(q.x+q.y,q.x-q.y)*.5, k=abs(fract(r)-.5); float ln=smoothstep(.055,.03,.5-max(k.x,k.y)), dot_=smoothstep(.17,.13,length(k)); float aa=smoothstep(24.,9.,dist);
+		c=mix(red,navy,step(.5,fract((floor(r.x)+floor(r.y))*.5))*.75); c=mix(c,gold*.55,max(ln*.8,dot_)*aa+.10*(1.-aa));
+		float b=smoothstep(1.34,1.36,ax); c=mix(c,navy,b); c=mix(c,gold*.7,smoothstep(.022,.012,abs(ax-1.42))+smoothstep(.016,.008,abs(ax-1.50)));
+		float fr=(${ Z0.toFixed( 1 ) }-p.y)/${ DZ.toFixed( 1 ) }, ri=floor(fr+.5), dz=(fr-ri)*${ DZ.toFixed( 1 ) };
+		if(ri>=0.&&ri<float(ROWS)&&abs(dz)<.92&&ax<1.32){ float bd=smoothstep(.90,.86,abs(dz))*smoothstep(1.30,1.26,ax); c=mix(c,navy*.8,bd); c=mix(c,gold,bd*(smoothstep(.80,.82,abs(dz))*smoothstep(.86,.84,abs(dz))));
+			float t=texture2D(tNum,vec2(p.x/2.9+.5,1.-(ri+.5-dz/1.72)/float(ROWS))).r; c=mix(c,vec3(.80,.62,.33),t*bd); }
+		c=mix(c,vec3(dot(c,vec3(.4)))*vec3(1.05,.95,.85)+.012,worn*.38);
+	} else { c=vec3(.10,.095,.09)*(.7+.6*n2(p*34.)); }
+	c*=.62+.76*pile; c*=1.-.45*smoothstep(.60,.72,fbm(p*.55+3.)); // old stains
+	vec3 sp; gl_FragColor=vec4(c*.318*surfaceLight(vP,vec3(0.,1.,0.),normalize(cameraPosition-vP),0.,sp),1.);
+}`;
+// a mirror on the wall. One at a time is live: the one you can see. uOn is 0 for the rest, which are too far off to show more than a glow
+export const MIRROR_VERT = /* glsl */`varying vec3 vP,vN; varying vec2 vUv; varying vec4 vM; uniform mat4 uMirM; void main(){ vec4 w=modelMatrix*vec4(position,1.); vP=w.xyz; vUv=uv; vN=mat3(modelMatrix)*normal; vM=uMirM*w; gl_Position=projectionMatrix*viewMatrix*w; }`;
+export const MIRROR_SURF = LIGHTS + SURFACE + /* glsl */`
+varying vec3 vP,vN; varying vec2 vUv; varying vec4 vM; uniform sampler2D tMir; uniform float uOn,uSteel; uniform vec3 uTint;
+void main(){
+	vec2 uv=vM.xy/vM.w, e=min(vUv,1.-vUv); vec3 V=normalize(cameraPosition-vP), N=normalize(vN), sp, l; vec2 s=vec2(vP.x+vP.z,vP.y); float n=fbm(s*2.6), m;
+	uv+=(vec2(n2(s*3.1),n2(s*3.1+7.))-.5)*.006; vec3 c=vec3(0.);
+	if(uOn>.5){ if(uSteel>.5){ float w=0.; for(int i=-4;i<=4;i++){ float k=1.-abs(float(i))/5.; c+=textureLod(tMir,uv+vec2((n2(vec2(s.x*190.,1.))-.5)*.0016,float(i)*.0020),.0).rgb*k; w+=k; } c/=w; } else c=textureLod(tMir,uv,0.).rgb; }
+	else c=(SODIUM*rowNear(vP.z)*uLampI*.0016+(uAmb+uAmbTop));
+	l=surfaceLight(vP+N*.3,N,V,0.,sp);
+	if(uSteel>.5){ c=c*vec3(1.10,1.08,1.08)+l*.010*(.7+.6*n2(vec2(s.x*240.,s.y*2.))); }
+	else { float edge=min(e.x*2.2,e.y*3.2), rot=smoothstep(.16,.0,edge+(n-.5)*.20), sp_=smoothstep(.70,.80,n2(s*9.)*.6+n2(s*23.)*.4)*smoothstep(.5,.1,edge); c=c*uTint*(1.-.80*max(rot,sp_))+l*(.0035+.010*rot)+l*.0025*n; } // old silver: it goes black from the edges in
+	gl_FragColor=vec4(min(c,vec3(40.)),1.);
+}`;
+// a television. mode 0: off. 1: static. 2: a picture from the hall
+export const TV_FRAG = LIGHTS + /* glsl */`varying vec2 vUv; uniform sampler2D tMir; uniform float uTv; void main(){
+	vec2 p=vUv*2.-1.; vec2 u=p*(1.+.07*dot(p.yx,p.yx))*.5+.5; float v=smoothstep(1.02,.90,max(abs(p.x),abs(p.y))), fr=floor(uTime*30.), ln=floor(u.y*150.); vec3 c;
+	if(uTv<.5) c=vec3(.004); else if(uTv<1.5){ float s=h21(vec2(floor(u.x*190.),ln)+fr*13.7); c=vec3(.75,.88,1.)*(s*s*1.5+.10+.4*smoothstep(.10,.0,abs(fract(u.y+uTime*.31)-.5))); }
+	else { u.x+=(h21(vec2(ln,fr))-.5)*.006; vec3 q=texture2D(tMir,u).rgb; q=q/(q+.55)*1.9; float y=dot(q,vec3(.35,.5,.15)); c=mix(vec3(y),q,.55)*vec3(.82,.95,1.12)*1.25+h21(vec2(floor(u.x*190.),ln)+fr*3.1)*.09; }
+	c*=.72+.28*sin(vUv.y*150.*6.283); gl_FragColor=vec4(c*v*1.5,1.); }`;
+// a bar of light, seen through the hole in its ring
+export const BAR_FRAG = /* glsl */`varying vec2 vUv; uniform float uK; void main(){ vec2 p=abs(vUv*2.-1.); float a=smoothstep(1.,.55,p.x)*smoothstep(1.,.93,p.y); gl_FragColor=vec4(vec3(.80,.94,1.)*uK*a,a); }`;

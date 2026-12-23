@@ -1,4 +1,4 @@
-// Row 1710: the engine both tapes run on, and Tape 1's script. Tape 2's script is in tape2.js.
+// Row 1710: the engine all the tapes run on, and Tape 1's script. The other scripts are in tape2.js, tape3.js and tape4.js.
 // A guided walk (you choose when to walk and where to look; the path is fixed). Guided on purpose: walking is moving along the
 // wavenumber axis, so the order of the walk is the order of the spectrum.
 
@@ -8,23 +8,26 @@ import { Sound } from './audio.js';
 import { TAPE1, structureSVG } from './chem.js';
 import { TAPE2 } from './chem2.js';
 import { TAPE3 } from './chem3.js';
+import { TAPE4 } from './chem4.js';
 import { tape2 } from './tape2.js';
 import { tape3 } from './tape3.js';
+import { tape4 } from './tape4.js';
 
 const $ = id => document.getElementById( id ), clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp, ease = k => k * k * ( 3 - 2 * k );
 const dev = location.hash.startsWith( '#dev' ), N = 17; // rows of lamps, the same on every tape
 
-// the tape in the machine. #tape2 or #tape3 in the address opens that one
-const TAPES = { 1: TAPE1, 2: TAPE2, 3: TAPE3 }, STORY = { 2: tape2, 3: tape3 };
+// the tape in the machine. #tape2, #tape3 or #tape4 in the address opens that one
+const TAPES = { 1: TAPE1, 2: TAPE2, 3: TAPE3, 4: TAPE4 }, STORY = { 2: tape2, 3: tape3, 4: tape4 }, IDS = [ 1, 2, 3, 4 ];
 let T, W, tape, U, vis, ghost, cam, two = null;
 function load( id ) {
 
 	W?.dispose(); T = TAPES[ id ] || TAPE1; W = createWorld( $( 'view' ), T ); ( { tape, U, vis, ghost, camera: cam } = W );
 	if ( T.id === 2 ) { U.uLobby.value = 0; U.uLampI.value = 235; } // the trailer is dark until you get there
 	if ( T.id === 3 ) { U.uLobby.value = 0; U.uLampI.value = 105; } // these lamps hang lower
+	if ( T.id === 4 ) { U.uLobby.value = 0; U.uLampI.value = 17; } // a light bulb, two feet over your head
 
 }
-try { load( + ( location.hash.match( /[23]$/ )?.[ 0 ] || 1 ) ); } catch ( e ) { $( 'play' ).textContent = 'This browser cannot play the tape'; $( 'info' ).textContent = 'Row 1710 needs WebGL 2. Try a current version of Chrome, Edge, Firefox or Safari.'; throw e; }
+try { load( + ( location.hash.match( /[234]$/ )?.[ 0 ] || 1 ) ); } catch ( e ) { $( 'play' ).textContent = 'This browser cannot play the tape'; $( 'info' ).textContent = 'Row 1710 needs WebGL 2. Try a current version of Chrome, Edge, Firefox or Safari.'; throw e; }
 const snd = new Sound();
 
 // ---------------------------------------------------------------- state
@@ -63,7 +66,7 @@ function runJobs( dt ) {
 let zoom = 1; const wide = () => stage.clientWidth > 700 && stage.clientWidth > stage.clientHeight;
 function setZoom() { const c = W.camera; c.fov = THREE.MathUtils.radToDeg( 2 * Math.atan( Math.tan( THREE.MathUtils.degToRad( W.baseFov ) / 2 ) / zoom ) ); c.updateProjectionMatrix(); }
 // while a question is open, keep the evidence in view beside the card
-function hold( x, y, z, aside, k ) { const d = Math.abs( P.z - z ); G.guide = new THREE.Vector3( x + ( wide() ? aside : 0 ), wide() ? y : y - d * Math.tan( 0.26 / k ), z ); G.zoom = k; } // on a phone the card covers the lower half, so the subject goes high
+function hold( x, y, z, aside, k ) { if ( G.flip ) aside = - aside; const d = Math.abs( P.z - z ); G.guide = new THREE.Vector3( x + ( wide() ? aside : 0 ), wide() ? y : y - d * Math.tan( 0.26 / k ), z ); G.zoom = k; } // on a phone the card covers the lower half, so the subject goes high
 
 let capT = 0;
 function say( text, s = 4.2 ) { $( 'caption' ).textContent = text; $( 'caption' ).classList.add( 'on' ); capT = s; }
@@ -86,7 +89,7 @@ const calmRate = [ 0.22, - 0.14, 0.3 ], back = { n: 0, on: false, t: 0 };
 // it keeps its heaviest end, the one that catches the light, turned toward the camcorder
 const bearing = p => Math.atan2( - ( cam.position.z - p.z ), cam.position.x - p.x );
 let edgeJob = 0;
-function place( x, z, s = 1.05, { y = 0, face = true, rate = calmRate, edge = 0, water = 0 } = {} ) { back.on = false; vis.water.value = water; edgeJob ++; vis.edge = edge; const g = vis.group; g.visible = true; g.position.set( x, y, z ); g.scale.setScalar( s ); g.rotation.set( 0, face ? bearing( g.position ) + edge * Math.PI / 2 : rand( 0, 6 ), 0 ); vis.face = face; vis.rate = rate; }
+function place( x, z, s = 1.05, { y = 0, face = true, rate = calmRate, edge = 0, water = 0, only = 0 } = {} ) { s *= T.fit || 1; if ( vis.skin ) W.seenIn( vis, only ); back.on = false; vis.water.value = water; edgeJob ++; vis.edge = edge; const g = vis.group; g.visible = true; g.position.set( x, y, z ); g.scale.setScalar( s ); g.rotation.set( 0, face ? bearing( g.position ) + edge * Math.PI / 2 : rand( 0, 6 ), 0 ); vis.face = face; vis.rate = rate; }
 // a flat molecule can turn its edge to you: 0 is broadside, 1 is a line
 function turnTo( e, s ) { const me = ++ edgeJob, from = vis.edge; return tween( s, k => { if ( me === edgeJob ) vis.edge = lerp( from, e, k ); } ); }
 const glide = ( x, z, s ) => { const a = vis.group.position.clone(); return tween( s, k => { vis.group.position.x = lerp( a.x, x, k ); vis.group.position.z = lerp( a.z, z, k ); } ); };
@@ -97,7 +100,7 @@ async function vanish() { glitch( 0.3 ); await wait( 0.12 ); gone(); } // one ba
 
 // ---------------------------------------------------------------- walking, looking, reading, asking
 
-const pathX = z => 0.6 * Math.sin( z * 0.05 ) * clamp( ( z + 190 ) / 30, 0, 1 );
+const pathX = z => ( T.sway ?? 0.6 ) * Math.sin( z * 0.05 ) * clamp( ( z + 190 ) / 30, 0, 1 );
 function walkTo( z, hint ) { P.back = Math.min( 5, P.z + 3 ); P.limit = z; goal( hint ); return until( () => P.z <= z + 0.02 ); }
 
 function read( target, seconds, hint, on, k = 1.35 ) {
@@ -128,7 +131,7 @@ function ask( key, closer ) { // closer( n ): where it is when the picture comes
 	$( 'clues' ).hidden = ! naming; $( 'clues' ).replaceChildren( ...clues.map( c => { const li = document.createElement( 'li' ); li.textContent = c; return li; } ) );
 	const box = $( 'opts' ); box.className = naming ? 'pics' : key === 'nmr' && T.id === 1 ? 'two' : ''; $( 'hint' ).hidden = ! Q.hint; $( 'hint' ).open = false; $( 'hintText' ).textContent = Q.hint || ''; box.replaceChildren();
 	$( 'ask' ).hidden = false; $( 'ask' ).scrollTop = 0;
-	if ( ! naming && ( ! wide() || panel ) ) { $( 'ask' ).insertBefore( $( 'side' ), $( 'hint' ) ); drawTrace(); }
+	if ( ! naming && key !== 'hand' && ( ! wide() || panel ) ) { $( 'ask' ).insertBefore( $( 'side' ), $( 'hint' ) ); drawTrace(); }
 	let wrong = 0;
 	return new Promise( done => {
 
@@ -154,7 +157,7 @@ function ask( key, closer ) { // closer( n ): where it is when the picture comes
 				snd.rewind( 1.3 ); G.osd = '◀◀ REW'; drawOSD();
 				wrong ++; let moved = false;
 				await tween( 1.5, k => { G.rew = opt.calm ? 0 : Math.sin( k * Math.PI ); if ( k > 0.55 && ! moved ) { moved = true; closer?.( wrong ); } } ); G.rew = 0; G.osd = 'PLAY ▶'; drawOSD();
-				if ( closer && T.id !== 3 ) { snd.creak( vis.group.visible ? around( vis.group.position ) : [ 0, 0, 2 ], 0.5, 0.9 ); if ( ! soft() ) snd.sting( 0.14 + 0.10 * wrong ); }
+				if ( closer && T.id < 3 ) { snd.creak( vis.group.visible ? around( vis.group.position ) : [ 0, 0, 2 ], 0.5, 0.9 ); if ( ! soft() ) snd.sting( 0.14 + 0.10 * wrong ); }
 				all.forEach( ( x, k ) => { x.disabled = was[ k ]; } ); b.disabled = true; b.classList.add( 'no' );
 				$( 'say' ).textContent = o.no; $( 'say' ).className = ''; $( 'say' ).hidden = false; $( 'ask' ).scrollTop = 9999;
 
@@ -369,7 +372,7 @@ async function ending() {
 const dirs = { bag: [], next: 5, now: null };
 const ahead = ( a, b ) => P.z - rand( a, b );
 const seenBy = ( p, cone ) => { const v = new THREE.Vector3( p.x, p.y + 1.6, p.z ).sub( cam.position ).normalize(), f = aim( 0, 0, - 1 ).applyQuaternion( cam.quaternion ); return v.dot( f ) > Math.cos( cone ); };
-const show = ( x, y, z, s, rate, tilt = 0 ) => { const g = ghost.group; g.visible = true; g.position.set( x, y, z ); g.scale.setScalar( s ); g.rotation.set( 0, bearing( g.position ), tilt ); ghost.rate = rate; return g; };
+const show = ( x, y, z, s, rate, tilt = 0 ) => { const g = ghost.group; g.visible = true; g.position.set( x, y, z ); g.scale.setScalar( s * ( T.fit || 1 ) ); if ( ghost.skin ) W.seenIn( ghost, 0 ); g.rotation.set( 0, bearing( g.position ), tilt ); ghost.rate = rate; return g; };
 const EVENTS = {
 	// something low crosses the lane, much too fast
 	dart() { const d = pick( [ - 1, 1 ] ), z = ahead( 14, 28 ), s = rand( 0.75, 1.15 ), g = show( - 15 * d, 0, z, rand( 0.52, 0.74 ), [ 13, - 10, 16 ], 0.5 * d ); snd.skitter( - 0.8 * d, 0.8 * d, s ); let t = 0; return dt => { t += dt / s; g.position.x = lerp( - 15 * d, 15 * d, t ); g.position.y = Math.abs( Math.sin( t * 21 ) ) * 0.35; g.rotation.y += dt * 5; return t >= 1; }; },
@@ -477,6 +480,7 @@ function drawNMR( g, w, h ) {
 		g.strokeStyle = css; g.lineWidth = 1.8; g.beginPath();
 		for ( let x = L; x <= R; x += 0.5 ) { let y = 0; PROTONS.forEach( ( p, i ) => { const k = on( i ), d = x - X( p.ppm ), s = p.broad ? 9 : 1.7; if ( k && Math.abs( d ) < 30 ) y += ( p.broad ? 0.12 : p.H / tall * k / p.lines.length ) * Math.exp( - d * d / ( 2 * s * s ) ); } ); g.lineTo( x, B - 1.5 - sH * Math.min( 1, y ) ); }
 		g.lineTo( R, B - 1.5 ); g.stroke();
+		if ( seen.twin > 0 ) { g.setLineDash( [ 4, 4 ] ); g.strokeStyle = '#fff'; g.lineWidth = 1.6; g.beginPath(); for ( let x = L; x <= lerp( L, R, seen.twin ); x += 0.5 ) { let y = 0; PROTONS.forEach( p => { const d = x - X( p.ppm ); if ( Math.abs( d ) < 30 ) y += p.H / tall * Math.exp( - d * d / 5.8 ); } ); g.lineTo( x, B - 1.5 - sH * Math.min( 1, y ) ); } g.stroke(); g.setLineDash( [] ); }
 
 	}
 	PROTONS.forEach( ( p, i ) => {
@@ -489,12 +493,12 @@ function drawNMR( g, w, h ) {
 		g.fillStyle = '#fff'; font( bw < 80 ? 13 : 14, '700' ); g.fillText( `${ p.ppm.toFixed( 2 ) }${ bw < 66 ? '' : ' ppm' }`, cx, bt + 17 ); if ( done ) { g.fillStyle = css; g.fillText( `area ${ p.H } H`, cx, bt + 33 ); }
 		g.strokeStyle = css; g.lineWidth = 2.4; g.beginPath(); g.moveTo( x0 + 5, base ); const m = p.lines.length, step = Math.min( 19, ( bw - 24 ) / 4 ), hi = Math.max( ...p.lines );
 		if ( p.broad ) for ( let d = - bw * 0.42; d <= bw * 0.42; d += 1 ) g.lineTo( cx + d, base - H * 0.5 * Math.exp( - d * d / ( bw * bw * 0.030 ) ) );
-		else for ( let d = - bw * 0.46; d <= bw * 0.46; d += 0.5 ) { let y = 0; p.lines.forEach( ( l, j ) => { if ( j < k ) y += l / hi * Math.exp( - ( ( d - ( j - ( m - 1 ) / 2 ) * step ) ** 2 ) / 5 ); } ); g.lineTo( cx + d, base - H * y ); }
+		else for ( let d = - bw * 0.46; d <= bw * 0.46; d += 0.5 ) { let y = 0; p.lines.forEach( ( l, j ) => { if ( j < k ) y += l / hi * Math.exp( - ( ( d - ( j - ( m - 1 ) / 2 ) * ( p.m ? 7 : step ) ) ** 2 ) / ( p.m ? 9 : 5 ) ); } ); if ( p.m ) y = Math.min( 1, y ); g.lineTo( cx + d, base - H * y ); }
 		g.lineTo( x0 + bw - 5, base ); g.stroke(); g.fillStyle = '#d9d6cf'; font( 13 );
-		if ( p.broad ) g.fillText( 'broad', cx, base + 16 ); else for ( let j = 0; j < k; j ++ ) g.fillText( j + 1, cx + ( j - ( m - 1 ) / 2 ) * step, base + 16 ); // count them
+		if ( p.broad ) g.fillText( 'broad', cx, base + 16 ); else if ( p.m ) g.fillText( bw < 80 ? 'many' : 'overlapping', cx, base + 16 ); else for ( let j = 0; j < k; j ++ ) g.fillText( j + 1, cx + ( j - ( m - 1 ) / 2 ) * step, base + 16 ); // count them
 
 	} );
-	$( 'trace' ).setAttribute( 'aria-label', 'Proton NMR recorded so far. ' + PROTONS.slice( 0, seen.nmr ).map( ( p, i ) => `${ p.ppm.toFixed( 2 ) } ppm: ${ i === seen.gone ? 'gone after D₂O' : p.broad ? 'one broad line' : p.lines.length === 1 ? 'one line' : p.lines.length + ' lines, relative heights ' + p.lines.join( ' to ' ) }, area ${ p.H } H.` ).join( ' ' ) );
+	$( 'trace' ).setAttribute( 'aria-label', 'Proton NMR recorded so far. ' + PROTONS.slice( 0, seen.nmr ).map( ( p, i ) => `${ p.ppm.toFixed( 2 ) } ppm: ${ i === seen.gone ? 'gone after D₂O' : p.broad ? 'one broad line' : p.m ? 'a crowd of overlapping lines' : p.lines.length === 1 ? 'one line' : p.lines.length + ' lines, relative heights ' + p.lines.join( ' to ' ) }, area ${ p.H } H.` ).join( ' ' ) );
 
 }
 
@@ -523,7 +527,7 @@ function drawTrace() {
 	if ( c.width !== Math.round( r.width * d ) || c.height !== Math.round( r.height * d ) ) { c.width = Math.round( r.width * d ); c.height = Math.round( r.height * d ); }
 	const g = c.getContext( '2d' ), w = r.width, h = r.height; g.setTransform( d, 0, 0, d, 0, 0 ); g.clearRect( 0, 0, w, h );
 	const L = 36, R = w - 10, T0 = 26, B = h - 22; g.font = '13px "Atkinson Hyperlegible", sans-serif'; g.fillStyle = '#c9c6bf'; g.textAlign = 'left';
-	const title = { ir: 'Infrared: % transmittance, cm⁻¹', ms: 'Mass spectrum: m/z', nmr: seen.gone >= 0 ? '¹H NMR after D₂O: δ in ppm' : '¹H NMR: δ in ppm. Each signal, enlarged to fit', c13: `${ seen.dept > 0 ? 'DEPT-135' : '¹³C NMR' }: δ in ppm${ seen.dept > 0 ? '' : seen.c ? `. ${ seen.c } signal${ seen.c > 1 ? 's' : '' }` : '' }` }[ seen.mode ]; g.fillText( title, 8, 16 );
+	const title = { ir: seen.twin > 0 ? 'Infrared: the second one, on top' : 'Infrared: % transmittance, cm⁻¹', ms: seen.twin > 0 ? 'Mass spectrum: the second one, on top' : 'Mass spectrum: m/z', nmr: seen.twin > 0 ? '¹H NMR: the second one, on top' : seen.gone >= 0 ? '¹H NMR after D₂O: δ in ppm' : '¹H NMR: δ in ppm. Each signal, enlarged to fit', c13: `${ seen.dept > 0 ? 'DEPT-135' : '¹³C NMR' }: δ in ppm${ seen.dept > 0 ? '' : seen.c ? `. ${ seen.c } signal${ seen.c > 1 ? 's' : '' }` : '' }` }[ seen.mode ]; g.fillText( title, 8, 16 );
 	if ( seen.mode === 'nmr' ) { drawNMR( g, w, h ); return; } if ( seen.mode === 'c13' ) { drawC13( g, w, h ); return; }
 	g.strokeStyle = '#4a474e'; g.lineWidth = 1; g.beginPath(); g.moveTo( L, T0 ); g.lineTo( L, B ); g.lineTo( R, B ); g.stroke(); g.textAlign = 'center';
 	const axis = ( ticks, X ) => ticks.forEach( t => { const x = X( t ); g.fillStyle = '#a9a6a0'; g.fillText( t, clamp( x, L + 8, R - 12 ), h - 6 ); g.beginPath(); g.moveTo( x, B ); g.lineTo( x, B + 4 ); g.stroke(); } );
@@ -532,12 +536,14 @@ function drawTrace() {
 		const X = v => L + ( 4000 - v ) / 3400 * ( R - L ), Y = t => B - t * ( B - T0 ); axis( [ 4000, 3000, 2000, 1000 ], X );
 		g.textAlign = 'right'; g.fillText( '100', L - 5, T0 + 5 ); g.fillText( '0', L - 5, B + 3 );
 		if ( seen.ir < 3990 ) { g.strokeStyle = css; g.lineWidth = 2; g.lineJoin = 'round'; g.beginPath(); for ( let v = 4000; v >= seen.ir; v -= 8 ) g.lineTo( X( v ), Y( transmittance( v ) ) ); g.stroke(); g.fillStyle = '#fff'; ROWS.forEach( ( v, i ) => { if ( v >= seen.ir ) { g.beginPath(); g.arc( X( v ), Y( ROW_T[ i ] ), 2.6, 0, 7 ); g.fill(); } } ); }
+		if ( seen.twin > 0 ) { g.setLineDash( [ 5, 4 ] ); g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); for ( let v = 4000; v >= lerp( 4000, 640, seen.twin ); v -= 8 ) g.lineTo( X( v ), Y( transmittance( v ) ) ); g.stroke(); g.setLineDash( [] ); }
 
 	} else if ( seen.mode === 'ms' && T.id > 1 ) {
 
 		// the big peaks in the order they were read, then every smaller one on the published list
 		const C = T.scan, X = m => L + ( m - C.lo ) / ( C.hi - C.lo ) * ( R - L ), big = C.order, n = big.length; axis( C.ticks, X );
-		for ( const m of MASS ) { const i = big.indexOf( m.mz ), k = clamp( seen.ms - ( i < 0 ? n : i ), 0, 1 ); if ( k < 0.02 ) continue; g.strokeStyle = css; g.lineWidth = i < 0 ? 2 : 3.6; const y = B - ( B - T0 - 15 ) * m.rel / 100 * k; g.beginPath(); g.moveTo( X( m.mz ), B ); g.lineTo( X( m.mz ), y ); g.stroke(); if ( i >= 0 && k >= 1 ) { g.fillStyle = '#fff'; g.fillText( m.mz === C.ion ? `M ${ m.mz }` : m.mz, X( m.mz ) + ( C.nudge?.[ m.mz ] || 0 ), y - 4 ); } }
+		for ( const m of MASS ) { const i = big.indexOf( m.mz ), k = clamp( seen.ms - ( i < 0 ? n : i ), 0, 1 ); if ( k < 0.02 ) continue; g.strokeStyle = css; g.lineWidth = i < 0 ? 2 : 3.6; const y = B - ( B - T0 - 15 ) * m.rel / 100 * k; g.beginPath(); g.moveTo( X( m.mz ), B ); g.lineTo( X( m.mz ), y ); g.stroke(); if ( i >= 0 && k >= 1 ) { g.fillStyle = '#fff'; g.fillText( m.mz === C.ion ? `M ${ m.mz }` : m.mz, X( m.mz ) + ( C.nudge?.[ m.mz ] || 0 ), y - 4 - ( C.lift?.[ m.mz ] || 0 ) ); } }
+		if ( seen.twin > 0 ) { g.strokeStyle = '#fff'; g.lineWidth = 1.4; for ( const m of T.MASS2 ) { const y = B - ( B - T0 - 15 ) * m.rel / 100 * seen.twin; g.strokeRect( X( m.mz ) - 2.6, y, 5.2, B - y ); } }
 		if ( C.missing && seen.m ) { g.setLineDash( [ 3, 4 ] ); g.strokeStyle = '#a9a6a0'; g.lineWidth = 1.5; g.beginPath(); g.moveTo( X( C.missing ), B ); g.lineTo( X( C.missing ), T0 + 34 ); g.stroke(); g.setLineDash( [] ); g.fillStyle = '#fff'; g.fillText( 'M?', X( C.missing ), T0 + 29 ); }
 
 	} else if ( seen.mode === 'ms' ) {
@@ -558,7 +564,7 @@ function setFF( on ) { G.ff = on && ! G.asking && ! G.ended; G.osd = G.ff ? '▶
 $( 'walk' ).onclick = () => setWalk( ! walk ); $( 'ff' ).onclick = () => setFF( ! G.ff ); $( 'menu' ).onclick = () => pause( true ); $( 'resume' ).onclick = () => pause( false );
 $( 'replay' ).onclick = async () => { if ( G.knocking ) return; G.knocking = true; $( 'replay' ).disabled = true; await again?.(); $( 'replay' ).disabled = false; G.knocking = false; };
 stage.addEventListener( 'pointerdown', e => { drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; stage.setPointerCapture( e.pointerId ); } );
-stage.addEventListener( 'pointermove', e => { if ( ! drag || drag.id !== e.pointerId || G.paused ) return; const k = 1.9 / Math.min( stage.clientWidth, stage.clientHeight * 1.4 ); P.yaw += ( e.clientX - drag.x ) * k; P.pitch = clamp( P.pitch + ( e.clientY - drag.y ) * k, - 1, 1.1 ); drag.x = e.clientX; drag.y = e.clientY; P.lastTouch = G.t; } );
+stage.addEventListener( 'pointermove', e => { if ( ! drag || drag.id !== e.pointerId || G.paused ) return; const k = 1.9 / Math.min( stage.clientWidth, stage.clientHeight * 1.4 ); P.yaw += ( e.clientX - drag.x ) * k * ( G.flip ? - 1 : 1 ); P.pitch = clamp( P.pitch + ( e.clientY - drag.y ) * k, - 1, 1.1 ); drag.x = e.clientX; drag.y = e.clientY; P.lastTouch = G.t; } );
 for ( const n of [ 'pointerup', 'pointercancel' ] ) stage.addEventListener( n, () => { drag = null; } );
 addEventListener( 'keydown', e => {
 
@@ -578,7 +584,7 @@ function pause( on ) { if ( ! G.playing || ( on && ! $( 'end' ).hidden ) ) retur
 function applyOptions() {
 
 	for ( const [ k, ids ] of [ [ 'lights', [ 'oLights', 'pLights' ] ], [ 'calm', [ 'oCalm', 'pCalm' ] ], [ 'mute', [ 'pMute' ] ] ] ) ids.forEach( i => { $( i ).checked = opt[ k ]; } );
-	U.uSigma.value = opt.lights ? 0.014 : 0.028; U.uMist.value = opt.lights ? 0.35 : 1; tape.uNoise.value = opt.calm ? 0.12 : 1; tape.uLens.value = opt.calm ? 0.05 : 0.12;
+	U.uSigma.value = ( opt.lights ? 0.014 : 0.028 ) * ( T.haze || 1 ); U.uMist.value = ( opt.lights ? 0.35 : 1 ) * ( T.mist ?? 1 ); tape.uNoise.value = opt.calm ? 0.12 : 1; tape.uLens.value = opt.calm ? 0.05 : 0.12;
 
 }
 for ( const [ id, k ] of [ [ 'oLights', 'lights' ], [ 'pLights', 'lights' ], [ 'oCalm', 'calm' ], [ 'pCalm', 'calm' ], [ 'pMute', 'mute' ] ] ) $( id ).addEventListener( 'change', e => { opt[ k ] = e.target.checked; applyOptions(); } );
@@ -606,7 +612,7 @@ function tick( dt ) {
 	const zg = G.zoom || 1; if ( Math.abs( zg - zoom ) > 0.002 ) { zoom += ( zg - zoom ) * ( 1 - Math.exp( - dt * 1.8 ) ); setZoom(); }
 
 	// looking
-	const turn = ( keys.ArrowLeft || keys.KeyA ? 1 : 0 ) - ( keys.ArrowRight || keys.KeyD ? 1 : 0 ); if ( turn && ! G.asking ) { P.yaw += turn * dt * 1.3; P.lastTouch = G.t; }
+	const turn = ( keys.ArrowLeft || keys.KeyA ? 1 : 0 ) - ( keys.ArrowRight || keys.KeyD ? 1 : 0 ); if ( turn && ! G.asking ) { P.yaw += turn * dt * 1.3 * ( G.flip ? - 1 : 1 ); P.lastTouch = G.t; }
 	const idle = ! drag && G.t - P.lastTouch > 1.4;
 	if ( G.guide && idle ) {
 
@@ -649,13 +655,13 @@ function tick( dt ) {
 	G.torchNow += ( G.torch - G.torchNow ) * ( 1 - Math.exp( - dt * 22 ) ); U.uTorch.value = G.cut ? 46 : G.torchNow * ( 1 - ( opt.calm ? 0 : 0.10 ) * ( 0.5 + 0.5 * nz( t * 2.1 ) ) );
 	// the autofocus loses its nerve when something is close
 	const hunt = opt.calm || soft() ? 0 : seenNear > 0.55 ? 0.010 * ( seenNear - 0.4 ) * ( 0.5 + 0.5 * Math.sin( t * 2.6 ) ) : 0; G.blur += ( hunt - G.blur ) * ( 1 - Math.exp( - dt * 5 ) ); W.post.blur = G.blur;
-	G.glitch = Math.max( 0, G.glitch - dt );
+	G.glitch = Math.max( 0, G.glitch - dt ); tape.uFlip.value = G.flip ? 1 : 0; snd.flip = !! G.flip;
 	G.fogged += ( G.fogTo - G.fogged ) * ( 1 - Math.exp( - dt * ( G.fogTo > G.fogged ? 1.6 : 0.8 ) ) ); for ( let i = lens.length - 1; i >= 0; i -- ) { const l = lens[ i ]; l.left -= dt; l.slide += dt * ( l.kind === 'drop' ? 5 + l.size * 0.5 : 6 ); if ( l.left <= 0 ) lens.splice( i, 1 ); }
 	tape.uTime.value = U.uTime.value; tape.uRew.value = Math.max( G.rew, G.glitch > 0 ? ( opt.calm ? 0.12 : 0.85 ) : 0, G.ff && ! opt.calm ? 0.28 : 0 );
 	bandT -= dt; if ( bandT < - 2.6 ) bandT = 7 + Math.random() * 9; tape.uBand.value = bandT < 0 && ! opt.calm ? 1.05 + bandT / 2.4 * 1.1 : - 1;
 
 	// sound that follows the scene
-	if ( snd.ctx ) { let hum = 0; for ( let r = 0; r < N; r ++ ) hum += rowNow[ r ] / ( 1 + ( ( W.rowZ( r ) - P.z ) / 6 ) ** 2 ); snd.to( snd.hum, 0.022 * Math.min( 1.6, hum ), 0.2 ); const d = vis.group.visible ? vis.group.position.distanceTo( W.camera.position ) : 99; snd.to( snd.bugs, T.id === 2 && G.playing && ! G.ended && ! snd.still && ! vis.group.visible && ! ghost.group.visible && P.z > - 160 ? 0.011 : 0, 0.10 ); snd.to( snd.sea, T.id === 3 && G.playing && ! snd.still ? 0.30 : 0, snd.still ? 0.35 : 1.4 ); snd.to( snd.near, vis.reveal.value > 0.3 ? 0 : 0.34 * clamp( 1 - d / 52, 0, 1 ), 0.7 );
+	if ( snd.ctx ) { let hum = 0; for ( let r = 0; r < N; r ++ ) hum += rowNow[ r ] / ( 1 + ( ( W.rowZ( r ) - P.z ) / 6 ) ** 2 ); snd.to( snd.hum, 0.022 * Math.min( 1.6, hum ), 0.2 ); const d = vis.group.visible ? vis.group.position.distanceTo( W.camera.position ) : 99; snd.to( snd.bugs, T.id === 2 && G.playing && ! G.ended && ! snd.still && ! vis.group.visible && ! ghost.group.visible && P.z > - 160 ? 0.011 : 0, 0.10 ); snd.to( snd.sea, T.id === 3 && G.playing && ! snd.still ? 0.30 : 0, snd.still ? 0.35 : 1.4 ); snd.to( snd.room, T.id === 4 && G.playing && ! snd.still ? 0.5 : 0, snd.still ? 0.3 : 1.2 ); snd.to( snd.near, vis.reveal.value > 0.3 ? 0 : 0.34 * clamp( 1 - d / 52, 0, 1 ), 0.7 );
 		if ( G.playing && ! G.ended ) {
 
 			const f = G.fear; if ( ( breathT -= dt ) < 0 ) { const len = lerp( 3.8, 1.5, f ); breathT = len; if ( f > 0.06 ) snd.breath( f, len ); }
@@ -715,28 +721,28 @@ function frame( now ) {
 function begin() {
 
 	snd.start(); $( 'title' ).hidden = true; $( 'deck' ).hidden = false; G.playing = true; G.clock = 0; refreshKeys(); fit(); $( 'view' ).focus( { preventScroll: true } );
-	P.z = 5; P.yaw = 0; P.pitch = 0.02; snd.wood = T.id === 3; if ( STORY[ T.id ] ) { two = STORY[ T.id ]( A ); two.script(); } else script();
+	P.z = 5; P.yaw = 0; P.pitch = 0.02; snd.wood = T.id === 3; snd.rug = T.id === 4; if ( STORY[ T.id ] ) { two = STORY[ T.id ]( A ); two.script(); } else script();
 
 }
 // what the other tapes' scripts need from the engine
-const A = { G, P, seen, wait, tween, until, say, goal, dim, place, gone, turnTo, around, glitch, vanish, walkTo, read, ask, hold, wide, snd, aim, rand, pick, lampOf, pathX, soft, amb, opt, drawTrace, cutaway, rowGoal, rowRate, interpRow, setWalk, setFF, intro, outro, finish, wake, replay, seenBy, show, bearing, onLens, lens, refreshKeys,
+const A = { G, P, seen, wait, tween, until, say, goal, dim, place, gone, turnTo, around, glitch, vanish, walkTo, read, ask, hold, wide, snd, aim, rand, pick, lampOf, pathX, soft, amb, opt, drawTrace, cutaway, rowGoal, rowRate, rowNow, EVENTS, interpRow, setWalk, setFF, intro, outro, finish, wake, replay, seenBy, show, bearing, onLens, lens, refreshKeys,
 	get W() { return W; }, get U() { return U; }, get T() { return T; }, get vis() { return vis; }, get ghost() { return ghost; }, get cam() { return cam; } };
 
 $( 'play' ).onclick = begin;
-const rewindTo = id => { location.hash = id > 1 ? `#tape${ id }` : ''; location.reload(); }, after = () => T.id % 3 + 1;
+const rewindTo = id => { location.hash = id > 1 ? `#tape${ id }` : ''; location.reload(); }, after = () => T.id % IDS.length + 1;
 $( 'again' ).onclick = () => rewindTo( T.id ); $( 'next' ).onclick = () => rewindTo( after() );
-$( 'stay' ).onclick = () => { $( 'end' ).hidden = true; G.free = true; P.limit = T.id === 3 ? - 201 : - 188; P.back = 5; goal( [ '', 'The lot is yours', 'The road is yours', 'The pier is yours' ][ T.id ] ); refreshKeys(); };
+$( 'stay' ).onclick = () => { $( 'end' ).hidden = true; G.free = true; P.limit = [ 0, - 188, - 188, - 201, - 160 ][ T.id ]; P.back = 5; goal( [ '', 'The lot is yours', 'The road is yours', 'The pier is yours', 'The hall is yours' ][ T.id ] ); refreshKeys(); };
 
 // the title screen: the cassettes, and the place each one was filmed behind them
 function label() {
 
 	document.querySelectorAll( '[data-tape]' ).forEach( e => { e.hidden = + e.dataset.tape !== T.id; } );
-	for ( const n of [ 1, 2, 3 ] ) $( 'pick' + n ).setAttribute( 'aria-pressed', n === T.id );
-	$( 'view' ).setAttribute( 'aria-label', [ '', 'Camcorder view of a foggy parking lot at night', 'Camcorder view of a foggy road through pine woods at night', 'Camcorder view of a fishing pier in sea fog at night' ][ T.id ] ); $( 'next' ).textContent = `Play Tape ${ after() }`;
+	for ( const n of IDS ) $( 'pick' + n ).setAttribute( 'aria-pressed', n === T.id );
+	$( 'view' ).setAttribute( 'aria-label', [ '', 'Camcorder view of a foggy parking lot at night', 'Camcorder view of a foggy road through pine woods at night', 'Camcorder view of a fishing pier in sea fog at night', 'Camcorder view of a foggy motel hallway at night' ][ T.id ] ); $( 'next' ).textContent = `Play Tape ${ after() }`;
 
 }
 function setScene() { if ( T.id === 1 ) W.stool.position.set( 0.95, 0, - 77 ); label(); applyOptions(); fit(); }
-for ( const n of [ 1, 2, 3 ] ) $( 'pick' + n ).onclick = () => { if ( n === T.id || G.playing ) return; load( n ); setScene(); tick( 0.016 ); W.render(); };
+for ( const n of IDS ) $( 'pick' + n ).onclick = () => { if ( n === T.id || G.playing ) return; load( n ); setScene(); tick( 0.016 ); W.render(); };
 
 setScene();
 Promise.race( [ document.fonts?.load( '40px VT323' ) || Promise.resolve(), new Promise( r => setTimeout( r, 2500 ) ) ] ).then( () => { if ( document.fonts?.check( '40px VT323' ) ) osdFont = 'VT323, monospace'; osdKey = ''; drawOSD(); } ).catch( () => {} );

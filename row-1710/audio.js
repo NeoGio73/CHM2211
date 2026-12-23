@@ -35,6 +35,8 @@ export class Sound {
 			const n = c.createBufferSource(), b = c.createBiquadFilter(), a = c.createGain(), l = c.createOscillator(), la = c.createGain(), p = c.createStereoPanner?.() || c.createGain(); n.buffer = buf; n.loop = true; b.type = 'bandpass'; b.frequency.value = f; b.Q.value = q; a.gain.value = g * 0.55; l.frequency.value = rate; la.gain.value = g * 0.45; l.connect( la ).connect( a.gain ); if ( p.pan ) p.pan.value = pan; n.connect( b ).connect( a ).connect( p ).connect( this.sea ); n.start( 0, Math.random() * 3 ); l.start();
 
 		}
+		// the hallway: a ventilator somewhere, and a drink machine's compressor
+		this.room = c.createGain(); this.room.gain.value = 0; this.room.connect( this.bed ); { const n = c.createBufferSource(), b = c.createBiquadFilter(), a = c.createGain(); n.buffer = this.brown; n.loop = true; b.type = 'bandpass'; b.frequency.value = 210; b.Q.value = 0.7; a.gain.value = 0.34; n.connect( b ).connect( a ).connect( this.room ); n.start(); for ( const [ f, g ] of [ [ 58.6, 0.05 ], [ 117.4, 0.030 ], [ 119.1, 0.022 ], [ 236, 0.008 ] ] ) { const o = c.createOscillator(), v = c.createGain(); o.frequency.value = f; v.gain.value = g; o.connect( v ).connect( this.room ); o.start(); } }
 		// a rising strain while you hold the frame on it
 		this.strain = c.createGain(); this.strain.gain.value = 0; const sf = this.strainF = c.createBiquadFilter(); sf.type = 'lowpass'; sf.frequency.value = 300; sf.Q.value = 3; sf.connect( this.strain ).connect( this.out );
 		for ( const f of [ 110, 116.5, 164.8, 174.6, 233.1 ] ) { const o = c.createOscillator(), a = c.createGain(), l = c.createOscillator(), lg = c.createGain(); o.type = 'sawtooth'; o.frequency.value = f; l.frequency.value = 0.3 + f % 7 / 10; lg.gain.value = 2.2; l.connect( lg ).connect( o.frequency ); a.gain.value = 0.16; o.connect( a ).connect( sf ); o.start(); l.start(); }
@@ -42,7 +44,7 @@ export class Sound {
 	}
 
 	// a place around your head: x right, y up, z behind, in metres
-	at( r ) { const c = this.ctx, p = c.createPanner(); Object.assign( p, { panningModel: 'HRTF', distanceModel: 'inverse', refDistance: 1.6, rolloffFactor: 1 } ); if ( p.positionX ) { p.positionX.value = r[ 0 ]; p.positionY.value = r[ 1 ]; p.positionZ.value = r[ 2 ]; } else p.setPosition( ...r ); p.connect( this.out ); return p; }
+	at( r ) { if ( this.flip ) r = [ - r[ 0 ], r[ 1 ], r[ 2 ] ]; const c = this.ctx, p = c.createPanner(); Object.assign( p, { panningModel: 'HRTF', distanceModel: 'inverse', refDistance: 1.6, rolloffFactor: 1 } ); if ( p.positionX ) { p.positionX.value = r[ 0 ]; p.positionY.value = r[ 1 ]; p.positionZ.value = r[ 2 ]; } else p.setPosition( ...r ); p.connect( this.out ); return p; }
 	hush( on, t = 0.06 ) { this.to( this.bed, on ? 0.02 : 1, on ? t : 1.2 ); }
 	pull( k ) { if ( ! this.ctx ) return; this.to( this.strain, 0.15 * k * k, 0.12 ); this.strainF.frequency.setTargetAtTime( 260 + 1500 * k * k, this.ctx.currentTime, 0.12 ); }
 
@@ -51,7 +53,7 @@ export class Sound {
 	level( v, t = 0.4 ) { this.to( this.out, v, t ); }
 
 	// loudness trims, set by rendering each sound and measuring it
-	k( name, f ) { const was = this.trim; this.trim = ( { breath: 3.4, skitter: 6, drop: 6, static: 2.6, relay: 5, knock: 3.0, drag: 0.9, flood: 2.4, lampOff: 1.6, whisper: 1.8, creak: 1.7, scrape: 1.6, cry: 2.6, other: 1.5, sting: 1.35, step: 6, ring: 6.5, snap: 8, printer: 9, slap: 3, drip: 5, thump: 2, tick: 11, splash: 1.5, crash: 1, reel: 18, turnstile: 5, bell: 2.4, horn: 1, gull: 1.4, pour: 1.7 } )[ name ] || 1; f(); this.trim = was; }
+	k( name, f ) { const was = this.trim; this.trim = ( { breath: 3.4, skitter: 6, drop: 6, static: 2.6, relay: 5, knock: 3.0, drag: 0.9, flood: 2.4, lampOff: 1.6, whisper: 1.8, creak: 1.7, scrape: 1.6, cry: 2.6, other: 1.5, sting: 1.35, step: 6, ring: 6.5, snap: 8, printer: 9, slap: 3, drip: 5, thump: 2, tick: 11, splash: 1.5, crash: 1, reel: 18, turnstile: 5, bell: 2.4, horn: 1, gull: 1.4, pour: 1.7, ding: 2.6, latch: 2.4, hinge: 6, rug: 1 } )[ name ] || 1; f(); this.trim = was; }
 
 	burst( { buf = this.white, type = 'bandpass', f = 600, f2 = f, q = 1, g = 0.2, a = 0.005, d = 0.2, pan = 0, at = 0, to } ) {
 
@@ -69,7 +71,7 @@ export class Sound {
 
 	}
 
-	step( far = false ) { if ( this.wood ) { const g = far ? 0.05 : 0.12; this.tone( { f: 150 + Math.random() * 30, f2: 82, g: g * 0.8, a: 0.003, d: 0.10 } ); this.burst( { f: 420 + Math.random() * 160, q: 1.6, g: g * 0.8, a: 0.002, d: 0.08 } ); return; } const g = far ? 0.045 : 0.11; this.burst( { f: 380 + Math.random() * 200, g, d: 0.13 } ); this.burst( { type: 'highpass', f: 2600, g: g * 0.22, a: 0.02, d: 0.16 } ); }
+	step( far = false ) { if ( this.rug ) { const g = far ? 0.06 : 0.12; this.burst( { buf: this.brown, type: 'lowpass', f: 210 + Math.random() * 60, g: g * 2.0, a: 0.006, d: 0.11 } ); this.burst( { f: 1100, q: 0.6, g: g * 0.10, a: 0.02, d: 0.10 } ); return; } if ( this.wood ) { const g = far ? 0.05 : 0.12; this.tone( { f: 150 + Math.random() * 30, f2: 82, g: g * 0.8, a: 0.003, d: 0.10 } ); this.burst( { f: 420 + Math.random() * 160, q: 1.6, g: g * 0.8, a: 0.002, d: 0.08 } ); return; } const g = far ? 0.045 : 0.11; this.burst( { f: 380 + Math.random() * 200, g, d: 0.13 } ); this.burst( { type: 'highpass', f: 2600, g: g * 0.22, a: 0.02, d: 0.16 } ); }
 	lampOff( near = 1, sharp = false ) { const g = 0.05 + 0.13 * near; this.burst( { type: 'highpass', f: 2000, g: g * 0.5, a: 0.001, d: 0.03 } ); this.tone( { f: 120, f2: 38, g: g * 0.8, d: sharp ? 0.7 : 1.7, type: 'triangle' } ); if ( sharp ) this.tone( { f: 62, f2: 40, g: 0.30, d: 0.5 } ); }
 	lampOn() { this.burst( { type: 'highpass', f: 2400, g: 0.03, a: 0.001, d: 0.04 } ); this.tone( { f: 90, f2: 120, g: 0.035, a: 0.2, d: 0.6, type: 'triangle' } ); }
 	flood() { this.burst( { buf: this.brown, type: 'lowpass', f: 900, g: 0.6, a: 0.002, d: 0.25 } ); this.tone( { f: 70, f2: 45, g: 0.3, d: 0.5 } ); this.tone( { f: 120, g: 0.05, a: 0.4, d: 3.5, type: 'sawtooth' } ); }
@@ -134,6 +136,17 @@ export class Sound {
 	horn() { for ( const [ f, g ] of [ [ 87, 0.10 ], [ 88.2, 0.08 ], [ 131, 0.045 ], [ 174, 0.03 ] ] ) this.tone( { f, f2: f * 0.985, g, a: 0.5, d: 3.4, type: 'sawtooth', pan: 0.2 } ); }
 	gull( pan = 0 ) { for ( let i = 0; i < 4; i ++ ) for ( const [ m, g ] of [ [ 1, 0.030 ], [ 2, 0.014 ], [ 3, 0.006 ] ] ) this.tone( { f: ( 980 - i * 40 ) * m, f2: ( 640 - i * 30 ) * m, g, a: 0.05, d: 0.26, type: 'sawtooth', pan, at: i * 0.36 } ); }
 	pour() { for ( let i = 0; i < 9; i ++ ) this.burst( { f: 420 + Math.random() * 500, f2: 900, q: 2, g: 0.16, a: 0.05, d: 0.22, at: i * 0.12 } ); this.burst( { f: 1700, f2: 900, q: 0.5, g: 0.12, a: 0.5, d: 3.0, at: 0.4 } ); }
+	// ---------- the motel ----------
+
+	ding( k = 1, pan = 0 ) { for ( const [ m, g, d ] of [ [ 1, 1, 1.9 ], [ 2.0, 0.35, 1.0 ], [ 3.01, 0.16, 0.6 ] ] ) this.tone( { f: 1046 * m, g: 0.10 * g * k, a: 0.002, d, pan } ); }
+	latch( r, k = 1 ) { if ( ! this.ctx ) return; const to = this.at( r ); this.burst( { f: 2300, q: 3, g: 0.7 * k, a: 0.001, d: 0.022, to } ); this.burst( { f: 880, q: 2.4, g: 0.9 * k, a: 0.001, d: 0.045, at: 0.035, to } ); this.tone( { f: 190, f2: 120, g: 0.30 * k, a: 0.001, d: 0.06, at: 0.035, to } ); }
+	slam( r, k = 1 ) { if ( ! this.ctx ) return; const to = this.at( r ); this.burst( { buf: this.brown, type: 'lowpass', f: 520, f2: 130, g: 3.4 * k, a: 0.002, d: 0.34, to } ); this.tone( { f: 92, f2: 48, g: 0.9 * k, a: 0.002, d: 0.32, to } ); this.burst( { f: 1700, q: 1.4, g: 0.5 * k, a: 0.001, d: 0.05, to } ); }
+	hinge( r, s = 1.4 ) { if ( ! this.ctx ) return; const c = this.ctx, to = this.at( r ), t = c.currentTime + 0.01, o = c.createOscillator(), b = c.createBiquadFilter(), v = c.createGain(), g = 0.5 * ( this.trim || 1 ); o.type = 'sawtooth'; o.frequency.setValueAtTime( 96, t ); o.frequency.linearRampToValueAtTime( 158, t + s * 0.45 ); o.frequency.linearRampToValueAtTime( 118, t + s ); b.type = 'bandpass'; b.Q.value = 11; b.frequency.setValueAtTime( 900, t ); b.frequency.linearRampToValueAtTime( 1500, t + s * 0.5 ); b.frequency.linearRampToValueAtTime( 1050, t + s ); v.gain.setValueAtTime( 0, t ); v.gain.linearRampToValueAtTime( g, t + 0.12 ); v.gain.linearRampToValueAtTime( g * 0.55, t + s * 0.7 ); v.gain.linearRampToValueAtTime( 0, t + s ); o.connect( b ).connect( v ).connect( to ); o.start( t ); o.stop( t + s + 0.05 ); }
+	wheel( r, s = 1 ) { if ( ! this.ctx ) return; const to = this.at( r ); this.burst( { buf: this.brown, type: 'bandpass', f: 170, q: 0.8, g: 1.5, a: s * 0.3, d: s * 0.7, to } ); for ( let i = 0; i < s * 2.2; i ++ ) this.tone( { f: 1750, f2: 2150, g: 0.09, a: 0.05, d: 0.13, type: 'triangle', at: i / 2.2, to } ); }
+	slide( s = 1.5 ) { this.burst( { buf: this.brown, type: 'bandpass', f: 300, f2: 420, q: 0.8, g: 0.34, a: 0.10, d: s } ); this.burst( { f: 1300, f2: 900, q: 1, g: 0.03, a: 0.1, d: s } ); this.tone( { f: 82, f2: 60, g: 0.26, a: 0.002, d: 0.16, at: s * 0.95 } ); }
+	motor( s = 4 ) { for ( const [ f, g ] of [ [ 41, 0.20 ], [ 82, 0.09 ], [ 123.6, 0.05 ] ] ) this.tone( { f: f * 0.8, f2: f, g, a: s * 0.3, d: s * 0.7, type: 'triangle' } ); this.burst( { buf: this.brown, type: 'lowpass', f: 240, g: 0.5, a: s * 0.2, d: s * 0.8 } ); }
+	tvOn( r, s = 5 ) { if ( ! this.ctx ) return; const to = this.at( r ); this.burst( { type: 'highpass', f: 1400, g: 0.34, a: 0.03, d: s, to } ); this.burst( { f: 2800, q: 0.7, g: 0.24, a: 0.03, d: s, to } ); this.tone( { f: 60, g: 0.25, a: 0.05, d: s, type: 'sawtooth', to } ); }
+	palm() { this.tone( { f: 74, f2: 40, g: 0.8, a: 0.002, d: 0.45 } ); this.burst( { buf: this.brown, type: 'lowpass', f: 700, g: 1.0, a: 0.002, d: 0.18 } ); this.burst( { f: 2900, q: 7, g: 0.13, a: 0.004, d: 0.4, at: 0.01 } ); }
 	snap( r ) { if ( ! this.ctx ) return; const to = this.at( r ); for ( const [ at, f, g ] of [ [ 0, 1500, 1 ], [ 0.045, 760, 0.8 ], [ 0.12, 2100, 0.4 ] ] ) this.burst( { f, q: 1.6, g: g * 0.7, a: 0.001, d: 0.06, at, to } ); this.tone( { f: 160, f2: 70, g: 0.35, a: 0.002, d: 0.09, to } ); }
 	printer() { for ( let i = 0; i < 22; i ++ ) this.burst( { f: i % 4 === 3 ? 700 : 1900, q: 5, g: 0.06, a: 0.002, d: 0.03, at: i * 0.075 } ); }
 	relay( pan = 0 ) { this.burst( { f: 1700, q: 3, g: 0.12, a: 0.001, d: 0.04, pan } ); this.tone( { f: 180, f2: 90, g: 0.10, d: 0.08, pan } ); }
@@ -141,4 +154,4 @@ export class Sound {
 }
 
 // every named sound goes through its trim
-for ( const n of [ 'breath', 'skitter', 'drop', 'static', 'relay', 'knock', 'drag', 'flood', 'lampOff', 'whisper', 'creak', 'scrape', 'cry', 'other', 'sting', 'step', 'ring', 'snap', 'printer', 'slap', 'drip', 'thump', 'tick', 'splash', 'crash', 'reel', 'turnstile', 'bell', 'horn', 'gull', 'pour' ] ) { const f = Sound.prototype[ n ]; Sound.prototype[ n ] = function ( ...a ) { this.k( n, () => f.apply( this, a ) ); }; }
+for ( const n of [ 'breath', 'skitter', 'drop', 'static', 'relay', 'knock', 'drag', 'flood', 'lampOff', 'whisper', 'creak', 'scrape', 'cry', 'other', 'sting', 'step', 'ring', 'snap', 'printer', 'slap', 'drip', 'thump', 'tick', 'splash', 'crash', 'reel', 'turnstile', 'bell', 'horn', 'gull', 'pour', 'ding', 'latch', 'slam', 'hinge', 'wheel', 'slide', 'motor', 'tvOn', 'palm' ] ) { const f = Sound.prototype[ n ]; Sound.prototype[ n ] = function ( ...a ) { this.k( n, () => f.apply( this, a ) ); }; }
