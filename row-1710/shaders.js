@@ -1,0 +1,314 @@
+// Shaders: lamp light on surfaces, light scattered by fog, wet asphalt, and the camcorder tape.
+// Fog glow is an exact line integral for each lamp (light scattered along the view ray), so when a lamp
+// dims, its halo, its pool of light and its reflection all dim together.
+
+export const ROW_COUNT = 17, LAMP_H = 8.2, Z0 = - 12, DZ = 9, X_IN = 7.5, X_OUT = 25, FRONT_Z = - 196;
+
+export const LIGHTS = /* glsl */`
+#define ROWS ${ ROW_COUNT }
+uniform float uRow[ROWS];
+uniform float uLampI, uSigma, uTime, uFlood, uLobby, uTorch;
+uniform int uSides;
+uniform vec3 uFloodP, uAmb, uAmbTop, uCamP, uCamD;
+const vec3 SODIUM = vec3(1.0, 0.375, 0.055), EMBER = vec3(1.0, 0.17, 0.02), COLD = vec3(0.80, 0.94, 1.0), HALIDE = vec3(1.0, 0.97, 0.88);
+float sideX(int s){ return s==0 ? -${ X_IN.toFixed( 1 ) } : s==1 ? ${ X_IN.toFixed( 1 ) } : s==2 ? -${ X_OUT.toFixed( 1 ) } : ${ X_OUT.toFixed( 1 ) }; }
+vec3 lampAt(int r,int s){ return vec3(sideX(s), ${ LAMP_H.toFixed( 1 ) }, ${ Z0.toFixed( 1 ) } - float(r)*${ DZ.toFixed( 1 ) }); }
+float h11(float p){ p=fract(p*.1031); p*=p+33.33; return fract(p*(p+p)); }
+float h21(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+float n2(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y); }
+float n3(vec3 p){ float z=floor(p.z), f=fract(p.z); f=f*f*(3.-2.*f); return mix(n2(p.xy+z*37.17),n2(p.xy+(z+1.)*37.17),f); }
+float fbm(vec2 p){ return n2(p)*.5+n2(p*2.03+7.1)*.27+n2(p*4.1+3.7)*.15+n2(p*8.3+1.9)*.08; }
+float rowNear(float z){ float f=clamp((${ Z0.toFixed( 1 ) }-z)/${ DZ.toFixed( 1 ) },0.,float(ROWS)-1.001); int i=int(f); return mix(uRow[i],uRow[i+1],fract(f)); }
+`;
+
+// a layer of mist on the ground: thick at your ankles, gone by head height, rolling
+export const MIST = /* glsl */`
+uniform float uMist;
+float mist(vec3 ro, vec3 rd, float t0, float t1){
+	float T=min(t1,52.), d=max(T-t0,0.); const float k=.92;
+	float a=max(ro.y+rd.y*t0,0.), b=max(ro.y+rd.y*T,0.), lo=min(a,b), hi=max(a,b);
+	float m=hi-lo<.02 ? exp(-k*lo)*d : (exp(-k*lo)-exp(-k*hi))/(k*(hi-lo))*d;
+	vec3 p=ro+rd*min(T,11.), q=ro+rd*min(T,27.);
+	float n=smoothstep(.28,.74,n3(vec3(p.x*.24+uTime*.13,p.y*.9-uTime*.08,p.z*.24+uTime*.06)))*.65+smoothstep(.30,.74,n3(vec3(q.x*.13-uTime*.07,q.y*.5,q.z*.13+uTime*.09)))*.6;
+	return m*.105*(n+.10)*uMist;
+}
+`;
+
+// light arriving at a surface point
+export const SURFACE = /* glsl */`
+vec3 surfaceLight(vec3 P, vec3 N, vec3 V, float gloss, out vec3 spec){
+	float a=0., b=0., sa=0.;
+	for(int r=0;r<ROWS;r++){
+		float k=uRow[r]; if(k<.004) continue;
+		float dz=${ Z0.toFixed( 1 ) }-float(r)*${ DZ.toFixed( 1 ) }-P.z; if(abs(dz)>38.) continue;
+		for(int s=0;s<4;s++){
+			if(s>=uSides) break;
+			vec3 L=lampAt(r,s)-P; float d2=dot(L,L), d=sqrt(d2); L/=d;
+			float down=smoothstep(-.1,.5,L.y);
+			float e=k*down*exp(-uSigma*d)/max(d2,.8);
+			float nl=max((dot(N,L)+.12)/1.12,0.)*e;
+			a+=nl; b+=nl*k;
+			if(gloss>0.) sa+=e*pow(max(dot(N,normalize(L+V)),0.),90.)*gloss*14.;
+		}
+	}
+	vec3 c=(EMBER*(a-b)*.45+SODIUM*b)*uLampI;
+	spec=SODIUM*min(sa*uLampI*.4,.5);
+	vec3 L=uFloodP-P; float d2=dot(L,L), d=sqrt(d2); L/=d;
+	c+=HALIDE*uFlood*max(dot(N,L),0.)*exp(-uSigma*.6*d)/d2;
+	if(gloss>0.) spec+=HALIDE*uFlood*pow(max(dot(N,normalize(L+V)),0.),90.)*gloss*10./d2;
+	for(int i=-1;i<=1;i++){
+		L=vec3(float(i)*8.5,2.3,${ ( FRONT_Z + 0.6 ).toFixed( 1 ) })-P; d2=dot(L,L); d=sqrt(d2); L/=d;
+		c+=COLD*uLobby*34.*max((dot(N,L)+.2)/1.2,0.)*exp(-uSigma*d)/max(d2,2.);
+	}
+	L=uCamP+vec3(.12,.16,0.)-P; d2=dot(L,L); d=sqrt(d2); L/=d;
+	float cone=smoothstep(.80,.97,dot(-L,uCamD));
+	c+=HALIDE*uTorch*cone*max(dot(N,L),0.)/max(d2,1.);
+	if(gloss>0.) spec+=HALIDE*uTorch*cone*pow(max(dot(N,normalize(L+V)),0.),60.)*gloss*3./max(d2,1.);
+	c+=mix(uAmb,uAmbTop,N.y*.5+.5)*(.75+.25*N.y)*2.2;
+	return c;
+}
+`;
+
+export const FOG = /* glsl */`
+float scat(vec3 ro, vec3 rd, float t0, float t1, vec3 L, float shade){
+	vec3 q=L-ro; float b=dot(q,rd), h=sqrt(max(dot(q,q)-b*b,.10));
+	float arc=atan((t1-b)/h)-atan((t0-b)/h);
+	float tc=clamp(b,t0,t1); vec3 c=ro+rd*tc-L;
+	float dn=mix(1., smoothstep(.62,-.55,c.y/(length(c)+.01))*.94+.06, shade);
+	return arc/h*exp(-uSigma*(1.55*(tc-t0)+1.5*h))*dn;
+}
+vec3 fogLight(vec3 ro, vec3 rd, float t0, float t1){
+	float a=0., b=0.;
+	for(int r=0;r<ROWS;r++){
+		float k=uRow[r]; if(k<.004) continue;
+		for(int s=0;s<4;s++){ if(s>=uSides) break; float v=k*scat(ro,rd,t0,t1,lampAt(r,s),1.); a+=v; b+=v*k; }
+	}
+	float g=.00068;
+	vec3 c=(EMBER*(a-b)*.40+SODIUM*b)*uLampI*g*.86;
+	if(uFlood>0.) c+=HALIDE*uFlood*g*2.4*scat(ro,rd,t0,t1,uFloodP,0.)*(.07+.93*pow(max(dot(rd,normalize(uFloodP-ro)),0.),3.));
+	for(int i=-1;i<=1;i++) c+=COLD*uLobby*34.*g*scat(ro,rd,t0,t1,vec3(float(i)*8.5,2.6,${ ( FRONT_Z + 0.9 ).toFixed( 1 ) }),0.);
+	// slow drifting banks
+	vec3 w=vec3(uTime*.35,uTime*.05,uTime*.12);
+	float n=n3((ro+rd*min(t1,7.))*.21+w)*.34+n3((ro+rd*min(t1,20.))*.12+w*.8)*.36+n3((ro+rd*min(t1,44.))*.07+w*.6)*.30;
+	n=smoothstep(.22,.78,n); c*=.52+.86*n;
+	float d=t1-t0;
+	vec3 amb=mix(uAmb,uAmbTop,smoothstep(-.02,.55,rd.y));
+	c+=amb*(1.-exp(-uSigma*d*1.25))*(.8+.4*n);
+	// the camcorder's own light on the nearest fog
+	c+=HALIDE*uTorch*.0016*smoothstep(.80,1.,dot(rd,uCamD))*(1.-exp(-min(d,12.)*.22))*(.5+n);
+	// mist takes its color from whatever is lit around it
+	float ms=1.-exp(-mist(ro,rd,t0,t1)); vec3 mp=ro+rd*min(t1,13.);
+	c+=ms*(SODIUM*rowNear(mp.z)*uLampI*.00095+COLD*uLobby*.15*smoothstep(-160.,-190.,mp.z)+HALIDE*uFlood*.0000030+(uAmb+uAmbTop)*2.6+HALIDE*uTorch*.0022*smoothstep(.72,1.,dot(rd,uCamD)));
+	return c;
+}
+`;
+
+export const FULL_VERT = /* glsl */`varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }`;
+
+const RAY = /* glsl */`
+uniform sampler2D tDepth; uniform mat4 uInvVP; uniform vec3 uRo; varying vec2 vUv;
+void ray(out vec3 rd, out float t0, out float t1){
+	float z=texture2D(tDepth,vUv).r;
+	vec4 w=uInvVP*vec4(vUv*2.-1.,z*2.-1.,1.); w.xyz/=w.w;
+	vec3 v=w.xyz-uRo; t1=length(v); rd=v/t1; if(z>=.99999) t1=260.;
+	t1=min(t1,260.); t0=uRo.y<0. && rd.y>0. ? min(-uRo.y/rd.y,t1) : 0.;
+}`;
+
+// fog light alone, at reduced size; distance goes in alpha so the upsample can respect edges
+export const FOG_FRAG = LIGHTS + MIST + FOG + RAY + /* glsl */`
+void main(){ vec3 rd; float t0,t1; ray(rd,t0,t1); gl_FragColor=vec4(fogLight(uRo,rd,t0,t1),t1); }`;
+
+// the picture seen in the wet ground: colour and fog in one pass
+export const MIRROR_FRAG = LIGHTS + MIST + FOG + RAY + /* glsl */`
+uniform sampler2D tColor;
+void main(){ vec3 rd; float t0,t1; ray(rd,t0,t1); vec3 c=texture2D(tColor,vUv).rgb;
+	gl_FragColor=vec4(min(c*exp(-uSigma*(t1-t0))+fogLight(uRo,rd,t0,t1),vec3(40.)),1.); }`;
+
+export const COMPOSITE_FRAG = LIGHTS + MIST + /* glsl */`
+uniform sampler2D tColor,tFog,tDepth; uniform mat4 uInvVP; uniform vec3 uRo; uniform vec2 uFogPx; varying vec2 vUv;
+void main(){
+	float z=texture2D(tDepth,vUv).r; vec4 w=uInvVP*vec4(vUv*2.-1.,z*2.-1.,1.); w.xyz/=w.w;
+	float t=z>=.99999?260.:min(length(w.xyz-uRo),260.);
+	vec2 p=vUv/uFogPx-.5, f=fract(p); p=(floor(p)+.5)*uFogPx;
+	vec3 s=vec3(0.); float sw=0.;
+	for(int j=0;j<2;j++) for(int i=0;i<2;i++){
+		vec4 q=texture2D(tFog,p+vec2(float(i),float(j))*uFogPx);
+		float k=(i==0?1.-f.x:f.x)*(j==0?1.-f.y:f.y)+.002; k/=.02+abs(q.a-t)/(t+1.);
+		s+=q.rgb*k; sw+=k;
+	}
+	gl_FragColor=vec4(min(texture2D(tColor,vUv).rgb*exp(-uSigma*t-mist(uRo,normalize(w.xyz-uRo),0.,t))+s/sw,vec3(60.)),1.);
+}`;
+
+export const DOWN_FRAG = /* glsl */`
+uniform sampler2D t; uniform vec2 uPx; uniform float uFirst; varying vec2 vUv;
+vec3 s(vec2 o){ vec3 c=texture2D(t,vUv+o*uPx).rgb; if(uFirst>0.) c=min(c,vec3(18.))/(1.+max(c.r,max(c.g,c.b))*.05); return c; }
+void main(){ gl_FragColor=vec4((s(vec2(-1,-1))+s(vec2(1,-1))+s(vec2(-1,1))+s(vec2(1,1)))*.25,1.); }`;
+export const UP_FRAG = /* glsl */`
+uniform sampler2D t, tBase; uniform vec2 uPx; uniform float uK; varying vec2 vUv;
+void main(){ vec3 c=vec3(0.); for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++) c+=texture2D(t,vUv+vec2(float(i),float(j))*uPx).rgb*(i==0?2.:1.)*(j==0?2.:1.);
+	gl_FragColor=vec4(texture2D(tBase,vUv).rgb+c/16.*uK,1.); }`;
+// CCD smear: very bright lights leave a vertical streak on an old camcorder's sensor
+export const SMEAR_FRAG = /* glsl */`
+uniform sampler2D t; varying vec2 vUv;
+void main(){ vec3 c=vec3(0.); for(int i=0;i<40;i++) c+=max(texture2D(t,vec2(vUv.x,(float(i)+.5)/40.)).rgb-vec3(2.2),0.); gl_FragColor=vec4(c/40.,1.); }`;
+
+export const GRADE_FRAG = /* glsl */`
+uniform sampler2D tHdr,tBloom,tSmear; uniform float uExp,uBloom,uBlur,uAsp; varying vec2 vUv;
+vec3 aces(vec3 x){ return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.); }
+void main(){
+	vec3 c=texture2D(tHdr,vUv).rgb;
+	if(uBlur>.0004){ float w=1.; for(int i=0;i<18;i++){ float r=sqrt((float(i)+.5)/18.), a=float(i)*2.39996; c+=min(texture2D(tHdr,vUv+vec2(cos(a)/uAsp,sin(a))*r*uBlur).rgb,vec3(12.)); w+=1.; } c/=w; }
+	c+=texture2D(tBloom,vUv).rgb*uBloom+texture2D(tSmear,vUv).rgb*.16;
+	c=aces(c*uExp); c=mix(c,c*c*(3.-2.*c),.62);
+	float l=dot(c,vec3(.299,.587,.114));
+	c=mix(vec3(l),c,mix(.80,1.,smoothstep(.08,.5,l)));
+	c=c*vec3(1.,.985,.97)+vec3(.020,.017,.024)*(1.-l);
+	gl_FragColor=vec4(pow(c,vec3(1./2.05)),1.);
+}`;
+
+export const TAPE_FRAG = /* glsl */`
+uniform sampler2D tPic,tOsd; uniform vec2 uPic; uniform float uTime,uNoise,uRew,uBlue,uFade,uLens,uGain,uBand; varying vec2 vUv;
+float h(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+vec3 pic(vec2 u){
+	vec3 c=mix(texture2D(tPic,clamp(u,.001,.999)).rgb,vec3(.055,.035,.86),uBlue);
+	vec4 o=texture2D(tOsd,u); return mix(c,o.rgb,o.a);
+}
+float Y(vec3 c){ return dot(c,vec3(.299,.587,.114)); }
+void main(){
+	vec2 p=vUv*2.-1.; float r2=dot(p*vec2(.8,.6),p*vec2(.8,.6)); vec2 u=p*(1.+uLens*r2)/(1.+uLens*.75)*.5+.5;
+	float fr=floor(uTime*30.), ln=floor(u.y*240.), n=uNoise;
+	u.x+=(h(vec2(ln,fr))-.5)*.0009*n;
+	// head switching at the foot of the frame, a drifting tracking band, and rewind bars
+	float foot=smoothstep(.040,.0,u.y); u.x+=foot*(.018+.05*h(vec2(ln*.3,fr)))*n;
+	float band=smoothstep(.05,.0,abs(u.y-uBand))*n; u.x+=band*(h(vec2(ln,fr+3.))-.5)*.03;
+	float bars=smoothstep(.55,.9,sin(u.y*19.+uTime*21.)*.5+.5)*uRew; u.x+=(uRew*.05*sin(u.y*7.+uTime*9.)+bars*(h(vec2(ln,fr))-.5)*.16);
+	float px=1./uPic.x;
+	// brightness is sharp, colour is smeared and late: that is how VHS stores a picture
+	vec3 c0=pic(u); float y0=Y(c0), yl=Y(pic(u-vec2(px*2.2,0.))), yr=Y(pic(u+vec2(px*2.2,0.)));
+	float y=y0*.55+(yl+yr)*.225; y+=(y0-yl)*.35;
+	vec3 ch=vec3(0.); for(int i=0;i<6;i++){ vec3 c=pic(u+vec2(px*(-13.+float(i)*4.),1.2/uPic.y)); ch+=c-Y(c); } ch/=6.;
+	vec3 col=vec3(y)+ch*1.08;
+	float g=h(floor(vec2(vUv.x*uPic.x*.55,vUv.y*uPic.y*.9))+fr*17.)-.5, g2=h(floor(vec2(vUv.x*uPic.x*.12,vUv.y*uPic.y*.5))+fr*7.)-.5;
+	col+=(g*.058+g2*vec3(.03,-.012,.045))*n*uGain*(1.-y*.55);
+	col*=1.-.055*(.5+.5*cos(vUv.y*uPic.y*3.14159))*step(.2,n);
+	float sp=max(foot,max(band*.6,bars)); col=mix(col,vec3(h(vec2(floor(u.x*170.),ln+fr*3.))),sp*step(.72,h(vec2(floor(u.x*60.)+fr,ln)))*.75);
+	col+=vec3(.05,.07,.11)*smoothstep(.022,.0,vUv.x)*n;
+	col*=1.-.42*r2*r2-.14*r2;
+	gl_FragColor=vec4(col*uFade,1.);
+}`;
+
+// ---------- surfaces ----------
+
+export const LIT_VERT = /* glsl */`
+attribute float aRow; attribute vec3 aCol; varying vec3 vP,vN,vC; varying vec2 vUv; varying float vRow;
+void main(){
+	mat4 m=modelMatrix;
+	#ifdef USE_INSTANCING
+	m=m*instanceMatrix;
+	#endif
+	vec4 w=m*vec4(position,1.); vP=w.xyz; vN=normalize(mat3(m)*normal); vUv=uv; vRow=aRow; vC=aCol;
+	gl_Position=projectionMatrix*viewMatrix*w;
+}`;
+export const LIT_FRAG = LIGHTS + SURFACE + /* glsl */`
+varying vec3 vP,vN,vC; varying vec2 vUv; uniform vec3 uColor,uEmit; uniform float uGloss,uGrain;
+#ifdef MAP
+uniform sampler2D uMap;
+#endif
+void main(){
+	vec3 N=normalize(vN)*(gl_FrontFacing?1.:-1.), V=normalize(cameraPosition-vP), sp; vec3 a=uColor;
+	if(uGloss>.7) N=normalize(N+(vec3(n2(vP.xy*46.+vP.z*31.),n2(vP.zy*46.),n2(vP.xz*46.))-.5)*.16);
+	#ifdef COLS
+	a*=vC;
+	#endif
+	#ifdef MAP
+	a*=texture2D(uMap,vUv).rgb;
+	#endif
+	a*=1.-uGrain*(fbm((abs(N.y)>.5?vP.xz:vec2(vP.x+vP.z,vP.y))*vec2(3.,1.1))*.9);
+	vec3 L=surfaceLight(vP,N,V,uGloss,sp);
+	#ifdef RETRO
+	L=max(L,SODIUM*uRow[int(clamp((-12.-vP.z)/9.+.5,0.,16.))]*2.6)+HALIDE*uTorch*max(dot(-V,-uCamD),0.)*smoothstep(26.,6.,length(cameraPosition-vP))*.35;
+	#endif
+	if(uGloss>0.){ vec3 q=reflect(-V,N); float fr=.05+.95*pow(1.-max(dot(N,V),0.),4.), rl=rowNear(vP.z);
+		sp+=uGloss*fr*(SODIUM*rl*uLampI*.0011*smoothstep(-.35,.45,q.y)*(1.-.5*smoothstep(.5,1.,q.y))+(uAmb+uAmbTop)*2.2+COLD*uLobby*.35*smoothstep(-150.,-190.,vP.z)*max(-q.z,0.)); }
+	gl_FragColor=vec4(a*.318*L+sp+uEmit,1.);
+}`;
+// glowing things. aRow >= 0: a lamp head on that row. aRow = -1: lobby light. aRow = -2: constant.
+export const GLOW_FRAG = LIGHTS + /* glsl */`
+varying float vRow; varying vec3 vN,vP; varying vec2 vUv; uniform vec3 uColor; uniform float uK;
+#ifdef MAP
+uniform sampler2D uMap;
+#endif
+void main(){ vec3 c=uColor; float k=uK;
+	if(vRow>-.5){ float r=uRow[int(vRow+.5)]; c=mix(EMBER,vec3(1.,.72,.36),r); k*=.0025+r*(vN.y<-.5?1.:.35); }
+	else if(vRow>-1.5) k*=.015+uLobby;
+	#ifdef MAP
+	c*=texture2D(uMap,vUv).rgb;
+	#endif
+	gl_FragColor=vec4(c*k,1.); }`;
+
+export const GROUND_VERT = /* glsl */`varying vec3 vP; varying vec4 vM; uniform mat4 uMirM; void main(){ vec4 w=modelMatrix*vec4(position,1.); vP=w.xyz; vM=uMirM*w; gl_Position=projectionMatrix*viewMatrix*w; }`;
+export const GROUND_FRAG = LIGHTS + SURFACE + /* glsl */`
+varying vec3 vP; varying vec4 vM; uniform sampler2D tMir,tNum; uniform float uWet;
+void main(){
+	vec2 p=vP.xz; float dist=length(cameraPosition-vP), fade=1./(1.+dist*.06);
+	float big=fbm(p*.11+3.), mid=fbm(p*.9), fine=n2(p*31.), gr=n2(p*83.);
+	float wet=smoothstep(.44,.60,big*.72+mid*.30)*uWet;
+	float al=.050+.030*mid+.040*(fine-.5)*fade;
+	// paint: lane edges, stalls, and the row numbers
+	float ax=abs(p.x), worn=smoothstep(.26,.52,mid*.6+fine*.4), paint=0.;
+	paint=max(paint,step(abs(ax-4.6),.07));
+	paint=max(paint,step(9.6,ax)*step(ax,15.)*step(abs(mod(p.y,3.)-1.5),.06));
+	paint=max(paint,step(abs(ax-15.),.06));
+	float fr=(${ Z0.toFixed( 1 ) }-p.y)/${ DZ.toFixed( 1 ) }; float ri=floor(fr+.5); float dz=(fr-ri)*${ DZ.toFixed( 1 ) }; // metres past the row
+	if(ri>=0. && ri<float(ROWS) && abs(dz)<1.7 && ax<3.6){ vec2 q=vec2(p.x/7.2+.5,(ri+.5-dz/3.4)/float(ROWS)); paint=max(paint,texture2D(tNum,vec2(q.x,1.-q.y)).r); }
+	if(p.y<${ ( FRONT_Z + 7 ).toFixed( 1 ) }) { al=.12+.03*mid; paint=0.; }
+	paint*=.35+.65*worn; wet*=1.-paint*.85; al=mix(al,.40,paint);
+	al*=mix(1.,.42,wet*.9);
+	vec3 V=normalize(cameraPosition-vP), sp;
+	vec2 bump=vec2(fine-.5,gr-.5)*fade; vec3 N=normalize(vec3(bump.x*.35*(1.-wet),1.,bump.y*.35*(1.-wet)));
+	vec3 c=vec3(al)*vec3(1.,.98,.95)*.318*surfaceLight(vP,N,V,0.,sp);
+	// what the wet surface shows of the lot
+	vec2 uv=vM.xy/vM.w; float rip=(n2(p*2.2+uTime*.25)-.5)*wet+(mid-.5)*(1.-wet)*1.6;
+	uv.x+=rip*.010; float spread=mix(.050,.007,wet), lod=mix(3.6,.4,wet); vec3 m=vec3(0.); float w=0.;
+	for(int i=-3;i<=3;i++){ float k=1.-abs(float(i))/4.; m+=textureLod(tMir,uv+vec2((h21(p*9.+float(i))-.5)*.006*(1.-wet),(float(i)+bump.x)*spread*.5+rip*.02),lod).rgb*k; w+=k; }
+	float fz=.03+.97*pow(1.-max(V.y,0.),4.2);
+	c+=m/w*fz*mix(.34,1.,wet)*(1.-.75*paint);
+	gl_FragColor=vec4(min(c,vec3(40.)),1.);
+}`;
+
+// the blank wall above the lobby, where the shadows fall
+export const WALL_FRAG = LIGHTS + SURFACE + /* glsl */`
+varying vec3 vP,vN; uniform sampler2D tSil,tScale; uniform float uShadow,uGrow; uniform vec2 uAb;
+float sil(float x,float ab){ vec2 q=vec2((vP.x-x)/(7.6*uGrow)+.5,(vP.y-6.5)/(6.4*ab*uGrow)); if(q.x<0.||q.x>1.||q.y<0.||q.y>1.) return 0.;
+	return textureLod(tSil,q,1.2).r*.6+textureLod(tSil,q,3.2).r*.4; }
+void main(){
+	vec3 sp; vec3 N=vec3(0.,0.,1.); vec2 p=vP.xy; float a=.46-.16*fbm(p*vec2(.35,.12))-.10*fbm(vec2(p.x*2.6,p.y*.25));
+	a*=1.-.35*smoothstep(.03,.0,min(abs(mod(p.x+22.,5.5)-2.75),abs(mod(p.y+.2,3.4)-1.7)));
+	float s=max(sil(-3.8,uAb.x),sil(3.8,uAb.y))*uShadow;
+	vec2 q=vec2((vP.x+22.)/44.,(vP.y-5.1)/1.25); if(q.y>0.&&q.y<1.) a=mix(a,.03,texture2D(tScale,q).r*.95);
+	gl_FragColor=vec4(vec3(a,a*.98,a*.94)*.318*surfaceLight(vP,N,vec3(0.,0.,1.),0.,sp)*(1.-.93*s),1.);
+}`;
+
+// lobby glass: fogged from inside, with the marks each knock leaves
+export const GLASS_FRAG = LIGHTS + /* glsl */`
+varying vec3 vP; varying vec2 vUv; uniform sampler2D tMarks,tInside; uniform float uShape;
+void main(){
+	float n=fbm(vP.xy*vec2(1.4,1.0)), top=smoothstep(0.,1.2,vP.y);
+	float frost=.62+.22*n; vec4 mk=texture2D(tMarks,vUv); frost=mix(frost,.10,mk.g);
+	vec3 c=COLD*uLobby*(.44+.16*top)*(.7+.5*n);
+	float a=frost*.50;
+	c=mix(c,vec3(.006,.010,.012),mk.r*.96); a=max(a,mk.r*.97);
+	gl_FragColor=vec4(c,a);
+}`;
+
+export const VISITOR_FRAG = LIGHTS + SURFACE + /* glsl */`
+varying vec3 vP,vN,vC; uniform float uReveal,uSil;
+void main(){
+	if(uSil>.5){ gl_FragColor=vec4(1.); return; }
+	vec3 N=normalize(vN), V=normalize(cameraPosition-vP), sp; vec3 c=vC*.318*surfaceLight(vP,N,V,.35,sp)*2.9+vC*.22+sp;
+	float rim=pow(1.-max(dot(N,V),0.),3.); c+=vec3(.28,.36,.5)*rim*.18;
+	vec3 L=uCamP+vec3(.10,.14,0.)-vP; float d2=dot(L,L); L/=sqrt(d2); float eye=step(.2,vC.r)*step(vC.r,.6)*step(vC.g,.1);
+	float hl=pow(max(dot(N,normalize(L+V)),0.),420.)*eye, wet=pow(max(dot(N,normalize(L+V+vec3(.5,.6,0.))),0.),26.);
+	vec3 dark=vec3(.0010)+HALIDE*uTorch*((rim*.026+wet*.022)/max(d2,2.5)+hl*.26/sqrt(max(d2,2.)));
+	gl_FragColor=vec4(mix(dark,c,uReveal),1.);
+}`;

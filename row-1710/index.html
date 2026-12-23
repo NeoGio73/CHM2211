@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Row 1710</title>
+<meta name="description" content="Row 1710 is a first-person horror game for Organic Chemistry 2, seen through an old camcorder in a foggy parking lot. Rows of lamps are an infrared spectrum, two shadows are a mass spectrum, and knocks on glass are a proton NMR. The player reads each one to name the thing in the fog, which comes closer after a wrong answer. Random shapes move in the distance. No death, no gore. Also: Unknown, spectroscopy game, found footage, three.js.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=VT323&family=Permanent+Marker&family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root { color-scheme: dark; --ink: #eceae4; --dim: #a9a6a0; --deck: #0c0b0d; --line: #3a373b; --lamp: #ffb04a; --wrong: #ff8d75; --right: #a8e6b0; }
+* { box-sizing: border-box; min-width: 0; }
+html, body { margin: 0; height: 100%; background: #000; color: var(--ink); font: 16px/1.45 "Atkinson Hyperlegible", system-ui, sans-serif; overflow: hidden; overscroll-behavior: none; }
+button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 3px solid var(--lamp); outline-offset: 2px; }
+#game { position: fixed; inset: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); padding-top: env(safe-area-inset-top); }
+#stage { position: relative; grid-area: 1 / 1; overflow: hidden; background: #000; touch-action: none; }
+canvas#view { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#aim { position: absolute; left: 50%; top: 50%; width: 92px; height: 68px; margin: -34px 0 0 -46px; pointer-events: none; opacity: 0; transition: opacity .3s; }
+#aim.on { opacity: 1; }
+#aim path { fill: none; stroke: #fff; stroke-width: 2; }
+#aim .bar { stroke: var(--lamp); stroke-width: 4; }
+#deck { position: relative; z-index: 2; grid-area: 1 / 1; align-self: end; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px 18px; align-items: end; padding: 14px 18px calc(16px + env(safe-area-inset-bottom)); pointer-events: none; }
+#deck > * { pointer-events: auto; }
+#caption { grid-column: 1; justify-self: center; max-width: 34em; min-height: 1.5em; padding: 6px 14px; font-size: 18px; text-align: center; background: rgba(0,0,0,.62); opacity: 0; transition: opacity .35s; pointer-events: none; }
+#caption.on { opacity: 1; }
+#side { grid-column: 2; grid-row: 1 / span 2; width: 326px; }
+#trace { display: block; width: 100%; height: 152px; background: rgba(6,6,8,.76); border: 1px solid var(--line); }
+.nmr #trace { height: 236px; }
+#keys { grid-column: 1; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+#keys button { min-height: 46px; padding: 0 18px; background: rgba(12,11,13,.8); border: 1px solid #6c6870; border-radius: 3px; }
+#keys #walk { min-width: 120px; font-weight: 700; border-color: var(--lamp); }
+#keys #walk[aria-pressed=true] { background: var(--lamp); color: #1b1004; }
+#keys button:disabled { opacity: .38; cursor: default; }
+#goal { color: var(--dim); font-size: 15px; padding-left: 6px; text-shadow: 0 0 4px #000; }
+#ask { grid-area: 1 / 1; place-self: start end; width: min(470px, 46vw); max-height: calc(100% - 28px); overflow: auto; margin: 14px 18px; padding: 18px 20px 20px; background: rgba(12,11,13,.95); border: 1px solid #55515a; z-index: 4; }
+#ask h2 { margin: 0 0 6px; font: 400 24px/1.1 VT323, monospace; color: var(--lamp); }
+#ask p { margin: 0 0 12px; }
+#opts { display: grid; gap: 8px; }
+#opts button { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 9px 14px; text-align: left; background: #1a181c; border: 1px solid #55515a; border-radius: 3px; font-size: 17px; }
+@media (hover: hover) { #opts button:hover:not(:disabled) { border-color: var(--lamp); } }
+#opts button:disabled { cursor: default; color: var(--dim); }
+#opts button.no { text-decoration: line-through; text-decoration-color: var(--wrong); }
+#opts button.yes { border-color: var(--right); color: #fff; background: #17251a; }
+#opts.pics, #opts.two { grid-template-columns: 1fr 1fr; }
+#ask #side { width: 100%; margin-bottom: 10px; } #ask #trace { background: #060608; }
+#hint { margin: 0 0 12px; font-size: 15px; } #hint summary { min-height: 32px; display: flex; align-items: center; cursor: pointer; color: var(--lamp); text-decoration: underline; text-underline-offset: 3px; } #hint p { margin: 2px 0 0; }
+#opts.pics button { flex-direction: column; justify-content: center; text-align: center; gap: 2px; padding: 8px 6px 10px; font-size: 15px; line-height: 1.2; }
+#say { margin: 12px 0 0 !important; padding-left: 12px; border-left: 3px solid var(--wrong); }
+#say.yes { border-color: var(--right); }
+#go { width: 100%; min-height: 48px; margin-top: 14px; background: var(--lamp); color: #1b1004; border: 0; border-radius: 3px; font-weight: 700; }
+#clues { margin: 0 0 12px; padding: 0; list-style: none; font-size: 15px; color: var(--ink); }
+#clues li { padding: 4px 0 4px 20px; position: relative; border-top: 1px solid var(--line); }
+#clues li::before { content: "✓"; position: absolute; left: 0; color: var(--right); }
+.sheet { position: fixed; inset: 0; z-index: 8; overflow: auto; display: flex; padding: 20px 16px calc(24px + env(safe-area-inset-bottom)); background: linear-gradient(rgba(0,0,0,.18), rgba(0,0,0,.6)); }
+.tape { margin: auto; width: min(560px, 100%); }
+/* the title is the sticker on the cassette */
+.label { background: #f3f2ec; color: #16151a; padding: 16px 20px 14px; transform: rotate(-1.1deg); box-shadow: 0 18px 60px #000, inset 0 0 0 1px #fff; border-radius: 5px; border-bottom: 15px solid #c33d2b; }
+.label .rule { border-bottom: 1.5px solid #b9b6ac; padding: 2px 0; min-height: 40px; display: flex; justify-content: space-between; align-items: end; gap: 12px; }
+.label h1 { margin: 0; font: 400 clamp(42px, 12vw, 64px)/1 "Permanent Marker", cursive; color: #1d2b63; }
+.label .hand { font: 400 21px/1.2 "Permanent Marker", cursive; color: #1d2b63; }
+.label small { font-size: 13px; color: #55524c; }
+.box { background: rgba(12,11,13,.93); border: 1px solid #45414a; padding: 18px 20px 20px; margin-top: 18px; }
+.box p { margin: 0 0 12px; } .box h2 { margin: 18px 0 6px; font: 400 24px/1.1 VT323, monospace; color: var(--lamp); } .box h2:first-child { margin-top: 0; }
+.box ul { margin: 0 0 12px; padding-left: 20px; } .box li { margin: 5px 0; }
+.box a { color: var(--lamp); }
+.tog { display: flex; gap: 10px; align-items: center; min-height: 40px; cursor: pointer; } .tog input { width: 20px; height: 20px; accent-color: var(--lamp); flex: none; }
+.gfx { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 12px; align-items: center; margin: 10px 0 2px; } .gfx p { grid-column: 1 / -1; margin: 0; font-size: 14px; color: var(--dim); font-variant-numeric: tabular-nums; }
+.tiers { display: flex; flex-wrap: wrap; gap: 6px; } .tiers button { min-height: 40px; padding: 0 11px; background: #1a181c; border: 1px solid #55515a; border-radius: 3px; font-size: 15px; } .tiers button[aria-pressed=true] { background: var(--lamp); border-color: var(--lamp); color: #1b1004; font-weight: 700; } .tiers button.now { border-color: var(--lamp); }
+.big { width: 100%; min-height: 54px; margin-top: 12px; font-size: 18px; font-weight: 700; background: var(--lamp); color: #1b1004; border: 0; border-radius: 3px; } .big:disabled { background: #57503f; color: #cfc8b8; }
+.quiet { width: 100%; min-height: 46px; margin-top: 8px; background: transparent; border: 1px solid #6c6870; border-radius: 3px; }
+.note { color: var(--dim); font-size: 14px; margin: 10px 0 0 !important; }
+.name { font: 400 clamp(24px, 6.4vw, 32px)/1.1 "Permanent Marker", cursive; color: #1d2b63; }
+@media (orientation: portrait), (max-width: 700px) {
+	#game { grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); background: var(--deck); }
+	#deck { grid-area: 2 / 1; grid-template-columns: minmax(0, 1fr); padding: 10px 14px calc(14px + env(safe-area-inset-bottom)); gap: 10px; }
+	#caption { grid-column: 1; grid-row: 1; background: none; min-height: 3.1em; padding: 0 2px; display: flex; align-items: center; font-size: 17px; }
+	#side { grid-column: 1; grid-row: 2; width: 100%; } #trace { height: 128px; } .nmr #trace { height: 178px; }
+	#keys { grid-row: 3; } #keys button { min-height: 52px; } #keys #walk { flex: 1 1 104px; min-width: 0; } #goal { order: -1; flex: 1 1 100%; padding: 0; min-height: 22px; } #keys button { padding: 0 12px; } #ask #trace { height: 96px; } .nmr #ask #trace { height: 206px; }
+	#ask { grid-area: 1 / 1 / 3 / 2; place-self: end stretch; width: auto; margin: 0; border-width: 1px 0 0; max-height: 68%; padding: 16px 16px calc(18px + env(safe-area-inset-bottom)); } .nmr #ask { max-height: 76%; }
+}
+@media (max-height: 520px) and (orientation: landscape) { #trace { height: 104px; } .nmr #trace { height: 140px; } #side { width: 250px; } #caption { font-size: 16px; } #goal { display: none; } #ask { width: min(500px, 56vw); margin: 6px 10px; padding: 12px 16px; } #opts { gap: 5px; } #opts button { min-height: 42px; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<main id="game">
+	<div id="stage">
+		<canvas id="view" tabindex="0" aria-label="Camcorder view of a foggy parking lot at night"></canvas>
+		<svg id="aim" viewBox="0 0 92 68" aria-hidden="true"><path d="M2 16V2h16M74 2h16v14M90 52v14H74M18 66H2V52"/><path class="bar" d="M24 60h44" pathLength="1" stroke-dasharray="0 1"/></svg>
+	</div>
+	<section id="deck" aria-label="Camcorder controls" hidden>
+		<p id="caption" aria-live="polite"></p>
+		<div id="side"><canvas id="trace" role="img" aria-label="Spectrum recorded so far"></canvas></div>
+		<div id="keys">
+			<button id="walk" aria-pressed="false">Walk</button>
+			<button id="replay" hidden>Hear the knocks again</button>
+			<button id="ff">Fast-forward</button>
+			<button id="menu">Pause</button>
+			<span id="goal"></span>
+		</div>
+	</section>
+	<section id="ask" role="dialog" aria-labelledby="askHead" hidden>
+		<h2 id="askHead"></h2>
+		<p id="askText"></p>
+		<ul id="clues" hidden></ul>
+		<details id="hint" hidden><summary>Remind me how to read this</summary><p id="hintText"></p></details>
+		<div id="opts"></div>
+		<p id="say" role="status" hidden></p>
+		<button id="go" hidden>Keep walking</button>
+	</section>
+</main>
+
+<section id="title" class="sheet" aria-label="Title">
+	<div class="tape">
+		<div class="label">
+			<div class="rule"><h1>Row 1710</h1><small>T-120</small></div>
+			<div class="rule"><span class="hand">Lot C, Fri 4:12 AM</span><small>CHM 2211</small></div>
+		</div>
+		<div class="box">
+			<p>You came in before dawn to finish your unknown. The lamps in the lot are going out, one row at a time, and the rows are numbered in cm⁻¹. Something in the fog is absorbing them. Read its spectra and give it a name.</p>
+			<p>Dark, tense, a few jumps, no gore, and nobody dies. A wrong answer rewinds the tape, and when the picture comes back, it is closer.</p>
+			<label class="tog"><input type="checkbox" id="oLights"> Lights-on mode: brighter, less fog, no jumps</label>
+			<label class="tog"><input type="checkbox" id="oCalm"> Reduced motion: no camera sway or tape noise</label>
+			<div class="gfx"><span>Graphics</span><div class="tiers" id="tiers" role="group" aria-label="Graphics quality"></div><p id="gfx"></p></div>
+			<button id="play" class="big" disabled>Loading the lot…</button>
+			<p class="note" id="info">About 6 minutes. Best with headphones and the lights off. The sounds that matter have captions.</p>
+		</div>
+	</div>
+</section>
+
+<section id="pause" class="sheet" aria-label="Paused" hidden>
+	<div class="tape"><div class="box">
+		<h2>Paused</h2>
+		<p>Hold W or press Walk to go forward, S to step back. You can turn all the way round. Drag to look around, or use the left and right arrow keys. To take a reading, hold the frame on the thing the tape is pointing out.</p>
+		<label class="tog"><input type="checkbox" id="pLights"> Lights-on mode</label>
+		<label class="tog"><input type="checkbox" id="pCalm"> Reduced motion</label>
+		<label class="tog"><input type="checkbox" id="pMute"> Mute sound</label>
+		<div class="gfx"><span>Graphics</span><div class="tiers" id="tiersP" role="group" aria-label="Graphics quality"></div><p id="gfxP"></p></div>
+		<button id="resume" class="big">Resume</button>
+	</div></div>
+</section>
+
+<section id="end" class="sheet" aria-label="End of tape" hidden>
+	<div class="tape">
+		<div class="label">
+			<div class="rule"><span class="name">2-Bromopropanoic acid</span></div>
+			<div class="rule"><span class="hand">C₃H₅BrO₂, identified</span><small id="miss"></small></div>
+		</div>
+		<div class="box">
+			<h2>What was real</h2>
+			<ul>
+				<li>Two shadows, one height. The published mass spectrum lists m/z 152 at 5.5% and m/z 154 at 5.3% of the base peak.</li>
+				<li>The knocks. ¹H NMR in CDCl₃ at 90 MHz: δ 11.50 ppm (1 H), δ 4.41 ppm (quartet, 1 H), δ 1.86 ppm (doublet, 3 H), J = 6.9 Hz.</li>
+				<li>A carboxylic acid does darken 3300 to 2500 cm⁻¹, and its C=O does sit near 1710 cm⁻¹.</li>
+				<li>Its limbs only ever turned about single bonds, as a real molecule’s do.</li>
+			</ul>
+			<h2>What was fiction</h2>
+			<ul>
+				<li>Lamps give off visible light. An IR spectrometer uses infrared, and the sample sits in the beam.</li>
+				<li>The infrared rows follow typical band positions, not one recorded spectrum, and the lamps exaggerate the contrast.</li>
+				<li>Splitting is spacing in frequency, not knocks in time. The marks on the glass are spread out, and the four small ones are drawn taller, so you can read them: 6.9 Hz is only 0.077 ppm at 90 MHz.</li>
+			</ul>
+			<p class="note">Mass and NMR data: SDBS (AIST, Japan), as listed for CAS 598-72-1 by <a href="https://www.chemicalbook.com/SpectrumEN_598-72-1_MS.htm" target="_blank" rel="noopener">ChemicalBook</a>. This is a first tape, so there is no completion code yet.</p>
+			<button id="again" class="big">Play the tape again</button>
+			<button id="stay" class="quiet">Stay and look around</button>
+		</div>
+	</div>
+</section>
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js" } }</script>
+<script type="module" src="./game.js"></script>
+</body>
+</html>

@@ -1,6 +1,6 @@
 # CHM 2211: Organic Chemistry II
 
-Interactive lecture slides and virtual labs for a college-level Organic Chemistry II course. Everything runs in a web browser, with nothing to install and no account to create.
+Interactive lecture slides, virtual labs and games for a college-level Organic Chemistry II course. Everything runs in a web browser, with nothing to install and no account to create.
 
 **Students:** these labs are linked from the course in Canvas, and that is the best place to open them, because Canvas gives you your own unknown and shows when each one is due.
 
@@ -19,6 +19,14 @@ How to present them, turn on phone votes and edit them: [lectures/README.md](lec
 | Structure from spectra (NMR, IR, mass spectrometry) | [Exam 1 Unknown](https://neogio73.github.io/CHM2211/exam1-unknown/) | Virtual lab |
 | Grignard synthesis of triphenylmethanol | [Grignard Prelab](https://neogio73.github.io/CHM2211/grignard-prelab/) | Prelab (preview, being built) |
 | Functional groups (OpenStax *Organic Chemistry*, Table 3.1) | [Molecule Lab](https://neogio73.github.io/CHM2211/molecule-lab/) | 3D study tool |
+
+## Games
+
+| Topic | Game | Type |
+| --- | --- | --- |
+| Structure from spectra (IR, mass spectrometry, ¹H NMR) | [Row 1710](https://neogio73.github.io/CHM2211/row-1710/) | Horror game (first tape), about 6 minutes |
+
+What is in it, its controls and its options: [row-1710/README.md](row-1710/README.md).
 
 ## Exam 1 Unknown
 
