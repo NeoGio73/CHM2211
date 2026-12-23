@@ -16,7 +16,7 @@ const hand = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentCol
 function cutInline(id, say) { return cut(id, say); }
 
 module.exports = large => {
-  const S = [], POLLS = {}, LG = new Set(large.split(' ')); const go = { down: 0 }; // set go.down = 1 where the infrared half begins
+  const S = [], POLLS = {}, LG = new Set(large.split(' ')); const go = { down: 0 }; // set go.down = 1 where the second half of the chapter begins
   const slide = (id, sec, title, body, o = {}) => S.push({ id, sec, title, body, kind: o.kind || 'note', notes: o.notes || '', poll: o.poll, lg: LG.has(id), down: go.down });
   const live = (id, sec, title, lead, lab, notes, extra = '') => slide(id, sec, title, `${p(lead, 'lead')}<div data-lab="${lab}" ${extra}></div>`, { kind: 'live', notes });
   const vote = (id, sec, title, q) => { POLLS[id] = { q: title, c: q.c, a: q.a, why: q.why }; slide('vote-' + id, sec, title, `${q.lead ? p(q.lead, 'lead') : ''}<div class="vgrid"><ol class="choices">${q.c.map((c, i) => `<li><span class="no" aria-hidden="true">${i + 1}</span><span class="tx">${N(c)}</span><div class="bars"></div><span class="ct"></span></li>`).join('')}</ol><div class="join only-present" role="group" aria-label="Voting controls"></div></div><div class="only-read"><button type="button">Show the answer</button></div><p class="why" hidden>${q.a ? `<b>Answer: ${q.a}.</b> ` : ''}${t(q.why)}</p>`, { kind: 'vote', poll: id, notes: q.notes }); };

@@ -5,6 +5,7 @@ Web slides for Organic Chemistry 2 (CHM 2211), with live labs and anonymous in-c
 | Chapter | Slides | Reading view |
 | --- | --- | --- |
 | 12. Mass Spectrometry and Infrared Spectroscopy | [Present](https://neogio73.github.io/CHM2211/lectures/ch12/) | [Read](https://neogio73.github.io/CHM2211/lectures/ch12/?view=read) |
+| 13. Nuclear Magnetic Resonance Spectroscopy | [Present](https://neogio73.github.io/CHM2211/lectures/ch13/) | [Read](https://neogio73.github.io/CHM2211/lectures/ch13/?view=read) |
 
 Students vote at [neogio73.github.io/CHM2211/vote](https://neogio73.github.io/CHM2211/vote/).
 
@@ -12,7 +13,7 @@ Students vote at [neogio73.github.io/CHM2211/vote](https://neogio73.github.io/CH
 
 - **Move:** a clicker, the arrow keys, or Page Up and Page Down. Next reveals one step at a time.
 - **Colors:** white slides are for notes, bright blue slides are votes, dark blue slides are live labs.
-- **The line across the top** shows where you are. Mass spectrometry slides are peaks that point up. Infrared slides are bands that point down.
+- **The line across the top** shows where you are. Lines point up for the first half of a chapter (mass spectrometry, or ¹H NMR) and down for the second half (infrared, or ¹³C NMR).
 - **Votes:** the split stays hidden until you press Next or Show results. Press Vote again after students talk to a neighbor, and both votes are shown together. Without phones, press Count hands.
 - **Class code:** opening the slides makes a new code, so every class starts from zero votes. Refreshing the page keeps the code. If the slides stay open between two classes, choose **Voting setup**, then **New class code**.
 - **Notes** opens a second window with teaching notes and answers. **Print** gives one slide to a page, with room to write.
@@ -36,14 +37,24 @@ A random ID made by the phone and a number from 1 to 4. No name, email, account 
 
 ## Editing the slides
 
-The page is built from `source/ch12.js`. After an edit, run `node lectures/source/build.js`. Structures come from `source/molecules.py` (RDKit), which checks each one against its formula and mass.
+Each chapter is built from its own file, `source/ch12.js` or `source/ch13.js`. After an edit, run `node lectures/source/build.js`. Structures come from `source/molecules.py` (RDKit), which checks each one against its formula and mass.
 
 ## Where the pictures and numbers come from
+
+### Chapter 12
 
 - **Mass spectra** are simplified: main peaks only, with approximate heights. The peaks of 2-butanone, 2-pentanol, 3-hexanol and propylamine follow electron-impact spectra listed by PubChem (MassBank of North America, HMDB). The others show the peaks named in the textbook.
 - **Infrared spectra** are drawn from the typical band positions in the textbook's Table 12.1. They are not measured spectra.
 - **Moving molecules** use vibrations computed with B3LYP/6-31G*, scaled by 0.9614, from the author's [Organic Chemistry Live Figures](https://github.com/NeoGio73/orgo-live-figures).
 - **Computed in the page:** ion paths in the magnet (3000 V, 30 cm radius), flight times (20 kV, 1 m), isotope patterns, exact masses, peak widths, and the ball-and-spring wavenumber. The spring strengths were chosen to land on typical textbook positions.
+
+### Chapter 13
+
+- **Proton spectra** are computed in the page from chemical shifts and coupling constants, by solving the spin Hamiltonian for each group of coupled hydrogens (`assets/nmr.js`). Leaning and overlap at low field come from the calculation. Shifts and J values are the textbook's where it gives them, and typical literature values elsewhere. Crowded ring signals, such as those of cyclohexylmethanol, are drawn as broad humps.
+- **Carbon spectra** are drawn as single lines at the textbook's shifts where it gives them, and at literature values elsewhere. Heights are typical, not measured.
+- **The ring flip** follows a path computed with B3LYP/6-31G*, from the author's Organic Chemistry Live Figures. Its second half is the mirror image of the first. The line shape uses the two-site exchange equations with ΔH‡ = 45.2 kJ/mol and ΔS‡ = 11.7 J/(mol·K). Splitting is left out.
+- **The noise lab** adds random noise to a ringing signal and does a real Fourier transform.
+- **Mass spectra in the case files** follow electron-impact spectra listed by PubChem for methyl propanoate, 2-butanol and 1,3-dimethylbenzene. The one for ethyl 4-methylbenzoate shows the peaks expected from its structure. **Infrared spectra** are drawn from typical band positions.
 
 ## Accessibility
 
@@ -51,4 +62,4 @@ Built to WCAG 2.1 Level AA. See [the accessibility page](https://neogio73.github
 
 ## Credits
 
-Follows the order and terms of Chapter 12 of John McMurry, *Organic Chemistry: A Tenth Edition* (OpenStax), free at <https://openstax.org/details/books/organic-chemistry>. The text, drawings and simulations here are original. Colors follow Daytona State College's published brand colors. This is the instructor's own course material, not an official college publication. Fonts: Open Sans, Archivo and Noto Sans Math (SIL Open Font License). QR codes: qrcode-generator by Kazuhiko Arase (MIT License).
+Follows the order and terms of Chapters 12 and 13 of John McMurry, *Organic Chemistry: A Tenth Edition* (OpenStax), free at <https://openstax.org/details/books/organic-chemistry>. The text, drawings and simulations here are original. Colors follow Daytona State College's published brand colors. This is the instructor's own course material, not an official college publication. Fonts: Open Sans, Archivo and Noto Sans Math (SIL Open Font License). QR codes: qrcode-generator by Kazuhiko Arase (MIT License).

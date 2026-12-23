@@ -281,3 +281,7 @@ i.mz{font-style:italic}
 @media screen and (max-width:1000px){.read .sus{grid-template-columns:repeat(2,minmax(0,1fr))}.read .stackpic{grid-template-rows:auto auto}.read .story.spec{grid-template-columns:minmax(0,1fr)}}
 @media screen and (max-width:640px){.read .sus{grid-template-columns:minmax(0,1fr)}.read .lab .pic svg{min-height:22rem}}
 @media print{.trace{display:none}}
+/* ---- chapter 13 ---- */
+#wrap td{white-space:nowrap}
+.pair{display:grid;grid-template-columns:21rem minmax(0,1fr);gap:2rem;align-items:center}
+@media screen and (max-width:640px){.read h2,.read h3{overflow-wrap:anywhere}.read .pair{grid-template-columns:minmax(0,1fr)}.read .pair figure{max-width:20rem}.read #wrap td{white-space:normal}}

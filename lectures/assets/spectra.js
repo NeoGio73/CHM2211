@@ -1,4 +1,4 @@
-/* Drawing tools for Chapter 12: line structures with circled formal charges, mass spectra drawn as sticks, and infrared
+/* Drawing tools for Chapters 12 and 13: line structures with circled formal charges, mass spectra drawn as sticks, and infrared
    spectra drawn from a list of bands. The same code runs in the page and in the build step. */
 (function (g) {
   const node = typeof module !== 'undefined', M = node ? require('./math.js') : g.M, D = node ? require('./moldata.js') : g.MOLS;
@@ -6,14 +6,15 @@
   const r1 = v => Math.round(v * 10) / 10, fat = 'font-weight="700"';
   const T = (x, y, s, z = 30, o = '') => '<text x="' + r1(x) + '" y="' + r1(y) + '" font-size="' + z + '" fill="' + C.ink + '" ' + o + '>' + M.pw(M.esc(s), z) + '</text>';
 
-  /* ---------------- structures. o: s = pixels in one bond, z = label size, all = label every carbon,
+  /* ---------------- structures. o: s = pixels in one bond, z = label size, all = label every carbon (2: every carbon outside a ring),
+     tags = {atom: [letter, color]},
      marks = [[from, to, letter, state]], hide = bonds to leave out, ion = 1 puts the whole thing in brackets as a cation radical ---------------- */
-  const WID = { C: .64, H: .74, O: .78, N: .75, B: .65, Br: 1.06, Cl: .92 };
+  const WID = { C: .64, H: .74, O: .78, N: .75, B: .65, Br: 1.06, Cl: .92, Si: .95 };
   function mol(key, o = {}) {
     const m = D[key], s = o.s || 78, z = o.z || 32, col = o.col || C.ink, w = o.w || 4.4, pts = m.a.map(a => [a[1] * s, a[2] * s]), nb = m.a.map((_, i) => m.b.filter(b => b[0] === i || b[1] === i).map(b => b[0] === i ? b[1] : b[0]));
     let out = '', box = [1e9, 1e9, -1e9, -1e9]; const grow = (x0, y0, x1, y1) => { box = [Math.min(box[0], x0), Math.min(box[1], y0), Math.max(box[2], x1), Math.max(box[3], y1)]; };
     const lab = m.a.map(([el, , , h, q, rad], i) => {
-      if (el === 'C' && !o.all && nb[i].length && !q && !rad) return null; const [x, y] = pts[i], dx = nb[i].reduce((t, j) => t + pts[j][0] - x, 0), back = nb[i].length && h && dx > .3 * s;
+      if (el === 'C' && (!o.all || (o.all === 2 && m.r.some(r => r.includes(i)))) && nb[i].length && !q && !rad) return null; const [x, y] = pts[i], dx = nb[i].reduce((t, j) => t + pts[j][0] - x, 0), back = nb[i].length && h && dx > .3 * s;
       const we = WID[el] * z, wh = h ? (WID.H + (h > 1 ? .4 : 0)) * z : 0, x0 = back ? x - we / 2 - wh : x - we / 2, x1 = back ? x + we / 2 : x + we / 2 + wh;
       return { el, h, q, rad, x, y, x0, x1, y0: y - .42 * z, y1: y + (h > 1 ? .6 : .42) * z, t: back ? 'H' + (h > 1 ? '_' + h : '') + el : el + (h ? 'H' + (h > 1 ? '_' + h : '') : ''), back };
     });
@@ -41,6 +42,10 @@
       const A = pts[i], B = pts[j], x = (A[0] + B[0]) / 2, y = (A[1] + B[1]) / 2, L = Math.hypot(B[0] - A[0], B[1] - A[1]), v = [-(B[1] - A[1]) / L, (B[0] - A[0]) / L], sg = v[1] > 0 ? -1 : 1, k = .56 * s, cut = [[x - v[0] * .34 * s, y - v[1] * .34 * s], [x + v[0] * .34 * s, y + v[1] * .34 * s]];
       out += ln(cut[0], cut[1], C.pen, st ? 7 : 5, st ? '' : 'stroke-dasharray="11 9"'); const up = Math.abs(B[0] - A[0]) < 8 || dn === 2, X = up ? x + (dn === 2 ? -.54 : .56) * s : x, Y = up ? y : y + (dn ? .52 : -.52) * s; mid.push([X, Y, t]);
       if (t) out += '<circle cx="' + r1(X) + '" cy="' + r1(Y) + '" r="21" fill="' + (st ? C.pen : '#fff') + '" stroke="' + C.pen + '" stroke-width="4"/><text x="' + r1(X) + '" y="' + r1(Y + 10) + '" font-size="28" font-weight="800" text-anchor="middle" fill="' + (st ? '#fff' : C.pen) + '">' + t + '</text>'; grow(X - 24, Y - 24, X + 24, Y + 24);
+    });
+    Object.entries(o.tags || {}).forEach(([i, [t, f]]) => { // a lettered disk on the open side of the atom
+      const [x, y] = pts[i], L = lab[i]; const q = nb[i].map(j => Math.atan2(pts[j][1] - y, pts[j][0] - x)).sort((a, b) => a - b); let w = -1, th = 0; q.forEach((v, n) => { const d = n + 1 < q.length ? q[n + 1] - v : q[0] + 2 * Math.PI - v; if (d > w + .01) { w = d; th = v + d / 2; } }); const a = Math.cos(th), b = Math.sin(th); let k = L ? z * .4 + 27 : 30; if (L) { const w = a > 0 ? L.x1 - x : x - L.x0; k = Math.max(k, Math.min(Math.abs(a) < .2 ? 1e9 : (w + 24) / Math.abs(a), Math.abs(b) < .2 ? 1e9 : (.6 * z + 24) / Math.abs(b))); }
+      const X = x + a * k, Y = y + b * k; out += '<circle cx="' + r1(X) + '" cy="' + r1(Y) + '" r="21" fill="' + f + '"/><text x="' + r1(X) + '" y="' + r1(Y + 9) + '" font-size="27" font-weight="800" text-anchor="middle" fill="#fff">' + t + '</text>'; grow(X - 22, Y - 22, X + 22, Y + 22);
     });
     if (o.ion) { const [x0, y0, x1, y1] = [box[0] - 22, box[1] - 16, box[2] + 22, box[3] + 16], b = (x, d) => '<path d="M' + (x + d) + ' ' + y0 + 'H' + x + 'V' + y1 + 'H' + (x + d) + '" fill="none" stroke="' + C.ink + '" stroke-width="4"/>'; out += b(x0, 14) + b(x1, -14) + plus(x1 + 22, y0 + 6, z * .33) + '<circle cx="' + (x1 + 44) + '" cy="' + (y0 + 6) + '" r="5.5" fill="' + C.pen + '"/>'; grow(x0 - 3, y0 - 10, x1 + 52, y1 + 3); }
     const P = o.pad ?? 8; return { svg: out, x: box[0] - P, y: box[1] - P, w: box[2] - box[0] + 2 * P, h: box[3] - box[1] + 2 * P, pts };

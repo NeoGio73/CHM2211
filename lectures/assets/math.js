@@ -4,7 +4,7 @@
 (function (g) {
   const U = {
     m: ['meter', 'meters'], km: ['kilometer', 'kilometers'], dm: ['decimeter', 'decimeters'], cm: ['centimeter', 'centimeters'],
-    mm: ['millimeter', 'millimeters'], 'µm': ['micrometer', 'micrometers'], nm: ['nanometer', 'nanometers'], pm: ['picometer', 'picometers'],
+    'µm': ['micrometer', 'micrometers'], nm: ['nanometer', 'nanometers'], pm: ['picometer', 'picometers'],
     Mm: ['megameter', 'megameters'], Gm: ['gigameter', 'gigameters'], Tm: ['terameter', 'terameters'],
     ft: ['foot', 'feet'], in: ['inch', 'inches'], mi: ['mile', 'miles'],
     g: ['gram', 'grams'], kg: ['kilogram', 'kilograms'], mg: ['milligram', 'milligrams'], 'µg': ['microgram', 'micrograms'], lb: ['pound', 'pounds'],
@@ -13,9 +13,10 @@
     K: ['kelvin', 'kelvins'], '°C': ['degree Celsius', 'degrees Celsius'], '°F': ['degree Fahrenheit', 'degrees Fahrenheit'],
     drops: ['drop', 'drops'], drop: ['drop', 'drops'], pennies: ['penny', 'pennies'], mol: ['mole', 'moles'], J: ['joule', 'joules'], atoms: ['atom', 'atoms'], atom: ['atom', 'atoms'], amu: ['atomic mass unit', 'atomic mass units'],
     C: ['coulomb', 'coulombs'], V: ['volt', 'volts'], mT: ['millitesla', 'millitesla'], fm: ['femtometer', 'femtometers'],
-    kJ: ['kilojoule', 'kilojoules'], eV: ['electron volt', 'electron volts'], fs: ['femtosecond', 'femtoseconds'], Hz: ['hertz', 'hertz'], photon: ['photon', 'photons'], photons: ['photon', 'photons'],
+    kJ: ['kilojoule', 'kilojoules'], eV: ['electron volt', 'electron volts'], fs: ['femtosecond', 'femtoseconds'], Hz: ['hertz', 'hertz'], MHz: ['megahertz', 'megahertz'], mm: ['millimeter', 'millimeters'], scans: ['scan', 'scans'], lines: ['line', 'lines'], photon: ['photon', 'photons'], photons: ['photon', 'photons'],
     'J·s': ['joule second', 'joule seconds'], 'kg·m^2/s^2': ['kilogram meter squared per second squared', 'kilogram meters squared per second squared'], 'kg·m^2/s': ['kilogram meter squared per second', 'kilogram meters squared per second'], 'kg·m/s': ['kilogram meter per second', 'kilogram meters per second'], 's^−1': ['per second', 'per second'], 'm^−1': ['per meter', 'per meter'], 'cm^−1': ['inverse centimeter', 'inverse centimeters'], 'N/m': ['newton per meter', 'newtons per meter'], waves: ['wave', 'waves'], kV: ['kilovolt', 'kilovolts'], T: ['tesla', 'tesla'], ppm: ['part per million', 'parts per million'], 'µs': ['microsecond', 'microseconds'], carbons: ['carbon', 'carbons'], 'kJ·m': ['kilojoule meter', 'kilojoule meters']
   };
+  const ISO = { H: 'hydrogen', C: 'carbon', N: 'nitrogen', O: 'oxygen', F: 'fluorine', P: 'phosphorus', S: 'sulfur' }; // isotopes written as ^13C
   const names = {}; // element names by symbol, filled in by elements.js
   const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   function unit(u, many) {
@@ -32,21 +33,21 @@
   const keys = Object.keys(U).sort((a, b) => b.length - a.length).map(k => k.replace(/[\^]/g, '\\^') + '(?:\\^\\d)?').join('|');
   const Q = new RegExp('([\\d.,]*\\d)((?: × 10\\^[−-]?\\d+)?)( ?)((?:' + keys + ')(?:/(?:' + keys + '))?)(?![A-Za-z])', 'g');
   function say(s) {
-    return String(s).replace(/\^\+·/g, ' plus radical').replace(/·(?=C)/g, 'radical ').replace(/([A-Z)][a-z]?)_(\d+)/g, '$1\u0001$2\u0001').replace(/([\u0001)]|\b[A-Z][A-Z]\w*)\^\+/g, '$1 plus').replace(/≡/g, ' triple bond ').replace(/([A-Z])=(?=[A-Z])/g, '$1 double bond ').replace(/ → /g, ' gives ').replace(/ ↔ /g, ' resonance arrow ')
+    return String(s).replace(/(?<!\d)\^(\d+)([HCNOFPS])(?![a-z])/g, (w, n, x) => ISO[x] + '-' + n).replace(/\^\+·/g, ' plus radical').replace(/·(?=C)/g, 'radical ').replace(/([A-Z)][a-z]?)_(\d+)/g, '$1\u0001$2\u0001').replace(/([\u0001)]|\b[A-Z][A-Z]\w*)\^\+/g, '$1 plus').replace(/≡/g, ' triple bond ').replace(/([A-Z])=(?=[A-Z])/g, '$1 double bond ').replace(/ → /g, ' gives ').replace(/ ↔ /g, ' resonance arrow ')
       // electron configurations: 1s^2 is read "one s two". The mark \u0001 keeps "1 s" from being read as a second
       .replace(/\[([A-Z][a-z])\]/g, (w, x) => (names[x] || x) + ' core ').replace(/(\d)([spdf])\^(\d+) ?(?=\d[spdf]\^)/g, '$1\u0001$2\u0001$3, ').replace(/(\d)([spdf])\^(\d+)/g, '$1\u0001$2\u0001$3')
       .replace(/\be\^−/g, 'electron').replace(/\b([A-Z][a-z]?)\^(\d*)([+−])(?!\d)/g, (w, x, n, c) => (names[x] || x) + (n ? ' ' + n : '') + (c === '+' ? ' plus' : ' minus') + ' ion').replace(/\(g\)/g, ' gas').replace(/ → /g, ' gives ').replace(/Z_eff/g, 'Z effective')
       .replace(/([\d.,]*\d)((?: × 10\^[−-]?\d+)?) (g|mg|kg|mol|atoms?) ([A-Z][a-z]?)(?![A-Za-z])/g, (w, n, e, u, x) => names[x] ? n + e + ' ' + unit(u, n !== '1' || !!e) + ' of ' + names[x] : w)
       .replace(Q, (w, n, e, sp, u) => !sp && u === 's' ? w : n + e + ' ' + unit(u, n !== '1' || !!e)) // 2s without a space is an orbital, not two seconds
       .replace(new RegExp('(^|[\\s(])((?:' + keys + ')/(?:' + keys + ')|(?:cm|m|dm|mm|ft|in)\\^[23])(?![A-Za-z])', 'g'), (_, a, u) => a + unit(u, true))
-      .replace(/_(\d+|[A-Za-zℓ∞]+)/g, ' sub $1').replace(/λ/g, ' lambda ').replace(/ν/g, ' nu ').replace(/ψ/g, ' psi ').replace(/Δ/g, ' delta ').replace(/ℓ/g, 'l').replace(/π/g, ' pi ').replace(/½/g, ' one half ').replace(/∞/g, 'infinity').replace(/ ∝ /g, ' is proportional to ').replace(/ ≥ /g, ' is at least ').replace(/ ≠ /g, ' is not equal to ').replace(/·/g, ' ')
+      .replace(/_(\d+|[A-Za-zℓ∞]+)/g, ' sub $1').replace(/λ/g, ' lambda ').replace(/ν/g, ' nu ').replace(/ψ/g, ' psi ').replace(/Δ/g, ' delta ').replace(/δ/g, ' delta ').replace(/γ/g, ' gamma ').replace(/√/g, ' square root of ').replace(/ℓ/g, 'l').replace(/π/g, ' pi ').replace(/½/g, ' one half ').replace(/∞/g, 'infinity').replace(/ ∝ /g, ' is proportional to ').replace(/ ≥ /g, ' is at least ').replace(/ ≠ /g, ' is not equal to ').replace(/·/g, ' ')
       .replace(/10\^[−-](\d+)/g, '10 to the minus $1').replace(/10\^(\d+)/g, '10 to the $1')
       .replace(/\^2/g, ' squared').replace(/\^3/g, ' cubed')
       .replace(/(^|[\s(])[−-](?=\d)/g, '$1minus ').replace(/(^|[\s(])\+(?=\d)/g, '$1plus ')
       .replace(/ × /g, ' times ').replace(/ ÷ /g, ' divided by ').replace(/ = /g, ' equals ').replace(/^= /, 'equals ').replace(/ ≈ /g, ' is about ')
       .replace(/ \+ /g, ' plus ').replace(/ [−] /g, ' minus ').replace(/ > /g, ' is greater than ').replace(/ < /g, ' is less than ').replace(/σ/g, ' sigma ').replace(/\u0001/g, ' ').replace(/ core (?=[,.]|$)/g, ' core').replace(/(\S) {2,}(?=\S)/g, '$1 ').replace(/^ (?=(lambda|nu|psi|delta|one half))/, '');
   }
-  const N = s => /[\^×÷=−±<>λνψΔσℓπ∝∞_≡→↔]|\[[A-Z][a-z]\]/.test(s) || s.search(Q) >= 0
+  const N = s => /[\^×÷=−±<>λνψΔδγ√σℓπ∝∞_≡→↔]|\[[A-Z][a-z]\]/.test(s) || s.search(Q) >= 0
     ? '<span class="m"><span aria-hidden="true">' + vis(s) + '</span><span class="sr">' + esc(say(s)) + '</span></span>' : esc(s);
 
   // token: {t:'12', u:'in', x:1 (cancelled), c:1 (shown cubed, as in (2.54 cm)^3)}
