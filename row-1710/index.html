@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Row 1710</title>
-<meta name="description" content="Row 1710 is a first-person horror game for Organic Chemistry 2, seen through an old camcorder. Tape 1 is a foggy parking lot: rows of lamps are an infrared spectrum, two shadows are a mass spectrum, and knocks on glass are a proton NMR. Tape 2, Weigh Station, is a road through pine woods: a truck scale is the mass spectrum and seven ringing pay phones are the carbon-13 NMR. The player reads each one to name the thing in the fog, which comes closer after a wrong answer. No death, no gore. Also: Unknown, spectroscopy game, found footage, three.js.">
+<meta name="description" content="Row 1710 is a first-person horror game for Organic Chemistry 2, seen through an old camcorder. Tape 1 is a foggy parking lot: rows of lamps are an infrared spectrum, two shadows are a mass spectrum, and knocks on glass are a proton NMR. Tape 2, Weigh Station, is a road through pine woods: a truck scale is the mass spectrum and seven ringing pay phones are the carbon-13 NMR. Tape 3 is a fishing pier: wet prints are the proton NMR, D2O washes one away, and bell buoys are the DEPT-135. The player reads each one to name the thing in the fog, which comes closer after a wrong answer. No death, no gore. Also: Unknown, spectroscopy game, found footage, three.js.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=VT323&family=Permanent+Marker&family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
 <style>
@@ -56,7 +56,7 @@ canvas#view { position: absolute; inset: 0; width: 100%; height: 100%; display: 
 .sheet { position: fixed; inset: 0; z-index: 8; overflow: auto; display: flex; padding: 20px 16px calc(24px + env(safe-area-inset-bottom)); background: linear-gradient(rgba(0,0,0,.18), rgba(0,0,0,.6)); }
 .tape { margin: auto; width: min(560px, 100%); }
 /* two cassettes on the shelf */
-.shelf { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0 0 14px; } .shelf button { min-height: 58px; padding: 8px 12px; text-align: left; line-height: 1.25; background: #1a181c; border: 1px solid #55515a; border-left: 8px solid #55515a; border-radius: 3px; } .shelf b { display: block; } .shelf span { font-size: 14px; color: var(--dim); }
+.shelf { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0 0 14px; } .shelf button { min-height: 58px; padding: 8px 10px; text-align: left; line-height: 1.2; background: #1a181c; border: 1px solid #55515a; border-left: 6px solid #55515a; border-radius: 3px; } .shelf b { display: block; } .shelf span { font-size: 14px; color: var(--dim); }
 .shelf button[aria-pressed=true] { border-color: var(--lamp); background: #2a2014; } .shelf button[aria-pressed=true] span { color: var(--ink); }
 /* the title is the sticker on the cassette */
 .label { background: #f3f2ec; color: #16151a; padding: 16px 20px 14px; transform: rotate(-1.1deg); box-shadow: 0 18px 60px #000, inset 0 0 0 1px #fff; border-radius: 5px; border-bottom: 15px solid #c33d2b; }
@@ -119,18 +119,19 @@ canvas#view { position: absolute; inset: 0; width: 100%; height: 100%; display: 
 	<div class="tape">
 		<div class="label">
 			<div class="rule"><h1>Row 1710</h1><small>T-120</small></div>
-			<div class="rule"><span class="hand" data-tape="1">Lot C, Fri 4:12 AM</span><span class="hand" data-tape="2" hidden>Weigh Station, Sat 3:40 AM</span><small>CHM 2211</small></div>
+			<div class="rule"><span class="hand" data-tape="1">Lot C, Fri 4:12 AM</span><span class="hand" data-tape="2" hidden>Weigh Station, Sat 3:40 AM</span><span class="hand" data-tape="3" hidden>Fishing Pier, Sun 5:05 AM</span><small>CHM 2211</small></div>
 		</div>
 		<div class="box">
-			<div class="shelf" role="group" aria-label="Choose a tape"><button type="button" id="pick1" aria-pressed="true"><b>Tape 1</b><span>Parking lot</span></button><button type="button" id="pick2" aria-pressed="false"><b>Tape 2</b><span>Weigh station</span></button></div>
+			<div class="shelf" role="group" aria-label="Choose a tape"><button type="button" id="pick1" aria-pressed="true"><b>Tape 1</b><span>Parking lot</span></button><button type="button" id="pick2" aria-pressed="false"><b>Tape 2</b><span>Weigh station</span></button><button type="button" id="pick3" aria-pressed="false"><b>Tape 3</b><span>Fishing pier</span></button></div>
 			<p data-tape="1">You came in before dawn to finish your unknown. The lamps in the lot are going out, one row at a time, and the rows are numbered in cm⁻¹. Something in the fog is absorbing them. Read its spectra and give it a name.</p>
 			<p data-tape="2" hidden>Your car has quit on a road through the pines. The rows of lamps out here are numbered, too, and there is something between the trees that you can only see some of the time. Up ahead are a truck scale and a row of pay phones. Read its spectra and give it a name.</p>
+			<p data-tape="3" hidden>You drove until the road ran out. The lamps on the pier are numbered, the sea is somewhere below you in the fog, and wet footprints are coming your way with nobody making them. You will only ever find what it leaves behind. Read that, and give it a name.</p>
 			<p>Dark, tense, a few jumps, no gore, and nobody dies. A wrong answer rewinds the tape, and when the picture comes back, it is closer.</p>
 			<label class="tog"><input type="checkbox" id="oLights"> Lights-on mode: brighter, less fog, no jumps</label>
 			<label class="tog"><input type="checkbox" id="oCalm"> Reduced motion: no camera sway or tape noise</label>
 			<div class="gfx"><span>Graphics</span><div class="tiers" id="tiers" role="group" aria-label="Graphics quality"></div><p id="gfx"></p></div>
 			<button id="play" class="big" disabled>Loading the lot…</button>
-			<p class="note" id="info"><span data-tape="1">About 6 minutes.</span><span data-tape="2" hidden>About 8 minutes. Adds ¹³C NMR and how a molecule breaks in the mass spectrometer.</span> Best with headphones and the lights off. The sounds that matter have captions.</p>
+			<p class="note" id="info"><span data-tape="1">About 6 minutes.</span><span data-tape="2" hidden>About 8 minutes. Adds ¹³C NMR and how a molecule breaks in the mass spectrometer.</span><span data-tape="3" hidden>About 8 minutes. Adds a missing molecular ion, D₂O exchange and DEPT-135.</span> Best with headphones and the lights off. The sounds that matter have captions.</p>
 		</div>
 	</div>
 </section>
@@ -150,8 +151,8 @@ canvas#view { position: absolute; inset: 0; width: 100%; height: 100%; display: 
 <section id="end" class="sheet" aria-label="End of tape" hidden>
 	<div class="tape">
 		<div class="label">
-			<div class="rule"><span class="name" data-tape="1">2-Bromopropanoic acid</span><span class="name" data-tape="2" hidden>4′-Methylacetophenone</span></div>
-			<div class="rule"><span class="hand"><span data-tape="1">C₃H₅BrO₂</span><span data-tape="2" hidden>C₉H₁₀O</span>, identified</span><small id="miss"></small></div>
+			<div class="rule"><span class="name" data-tape="1">2-Bromopropanoic acid</span><span class="name" data-tape="2" hidden>4′-Methylacetophenone</span><span class="name" data-tape="3" hidden>3-Methyl-3-pentanol</span></div>
+			<div class="rule"><span class="hand"><span data-tape="1">C₃H₅BrO₂</span><span data-tape="2" hidden>C₉H₁₀O</span><span data-tape="3" hidden>C₆H₁₄O</span>, identified</span><small id="miss"></small></div>
 		</div>
 		<div class="box">
 			<div data-tape="1">
@@ -188,6 +189,24 @@ canvas#view { position: absolute; inset: 0; width: 100%; height: 100%; display: 
 				<li>The marks on the trailer are spread out so you can read them. The real splitting is 8.2 Hz, only 0.02 ppm at 400 MHz.</li>
 			</ul>
 			<p class="note">Mass and ¹H NMR data: SDBS (AIST, Japan), as listed for CAS 122-00-9 by <a href="https://www.chemicalbook.com/SpectrumEN_122-00-9_MS.htm" target="_blank" rel="noopener">ChemicalBook</a>. ¹³C NMR: US patent 10,538,509, Example 25. Smell: <a href="https://m.chemicalbook.com/CASEN_122-00-9.htm" target="_blank" rel="noopener">ChemicalBook</a>. There is no completion code yet.</p>
+			</div>
+			<div data-tape="3" hidden>
+			<h2>What was real</h2>
+			<ul>
+				<li>The missing mass. The published mass spectrum has m/z 87 at 12%, 84 at 7% and 73 at 100% of the base peak, and no peak at 102. Alcohols often lose their molecular ion, because they break next to the C–O bond or lose water.</li>
+				<li>The jug. D₂O really does take an O–H signal out of a ¹H NMR spectrum. The H trades places with a D, and D doesn’t show there.</li>
+				<li>The buoys. In a DEPT-135 spectrum, CH and CH₃ carbons point up, CH₂ carbons point down, and a carbon with no H is missing.</li>
+				<li>The prints. ¹H NMR in CDCl₃ at 90 MHz: δ 1.49 ppm (4 H), 1.13 ppm (3 H) and 0.90 ppm (6 H).</li>
+			</ul>
+			<h2>What was fiction</h2>
+			<ul>
+				<li>Where the O–H was. In the published spectrum it sits right on top of the CH₂ signal, near 1.5 ppm. An O–H moves with concentration, so it was moved to 1.80 ppm here to let you see it by itself.</li>
+				<li>The ¹³C numbers are rounded, typical values: 73, 34, 26 and 8 ppm.</li>
+				<li>Lamps give off visible light. The infrared rows follow typical band positions, not one recorded spectrum, and the lamps exaggerate the contrast.</li>
+				<li>A mass spectrometer counts a huge number of molecules at once. Nothing climbs.</li>
+				<li>The prints are spread out so you can count them. The real lines are about 0.08 ppm apart at 90 MHz.</li>
+			</ul>
+			<p class="note">Mass and ¹H NMR data: SDBS (AIST, Japan), as listed for CAS 77-74-7 by <a href="https://www.chemicalbook.com/SpectrumEN_77-74-7_MS.htm" target="_blank" rel="noopener">ChemicalBook</a>. There is no completion code yet.</p>
 			</div>
 			<button id="again" class="big">Play the tape again</button>
 			<button id="next" class="quiet">Play Tape 2</button>

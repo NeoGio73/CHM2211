@@ -1,8 +1,8 @@
 # Row 1710
 
-A first-person horror game about spectroscopy for CHM 2211, Organic Chemistry II. It runs in a web browser, on a computer or a phone. There are two tapes so far.
+A first-person horror game about spectroscopy for CHM 2211, Organic Chemistry II. It runs in a web browser, on a computer or a phone. There are three tapes so far.
 
-**Play:** https://neogio73.github.io/CHM2211/row-1710/ (add `#tape2` to the address to open on Tape 2)
+**Play:** https://neogio73.github.io/CHM2211/row-1710/ (add `#tape2` or `#tape3` to the address to open on that tape)
 
 There is no death and no gore. A wrong answer rewinds the tape, explains why it was wrong, and brings the thing closer.
 
@@ -31,6 +31,19 @@ The next night, the student's car quits on a road through the pines. The rows ar
 | 5 | A row of pay phones rings, one at a time | ¹³C NMR: how many different kinds of carbon |
 | 6 | A ticket with a blank line | Four compounds with the same formula, each ruled out by a different spectrum |
 
+## Tape 3: Fishing pier (about 8 minutes)
+
+The road ends at a fishing pier in sea fog, an hour before sunrise. This one is never seen. The student finds only what it leaves behind: wet prints, marks on a gauge, and water that runs around something that isn't there.
+
+| Stop | In the game | The chemistry |
+| --- | --- | --- |
+| 1 | Wet footprints arrive as a wide run of rows dims, and 1710 stays lit | An alcohol O–H band, and no C=O |
+| 2 | It climbs a depth gauge, and the marks stop short of its real mass | A missing molecular ion, worked out from the pieces: M − 15, M − 18 and M − 29 |
+| 3 | Four sets of prints cross the deck | ¹H NMR: two matching ethyl groups |
+| 4 | The student pours D₂O on the deck, and one print washes away | D₂O exchange: finding the O–H |
+| 5 | Four bell buoys ring; then one is pulled under and one goes dark | ¹³C NMR and DEPT-135: up, down and missing |
+| 6 | A catch report with a blank line | Four compounds with the same formula, each ruled out by a different spectrum |
+
 The spectrum is recorded on screen as the student goes. Each end screen lists what was real and what was fiction, with the source of the data.
 
 ## Controls
@@ -54,7 +67,7 @@ The spectrum is recorded on screen as the student goes. Each end screen lists wh
 
 There is no completion code yet, and nothing the student does is recorded or sent anywhere.
 
-The infrared rows follow typical band positions, not recorded spectra. The mass spectra and NMR shifts are published data; the sources are in `chem.js` and `chem2.js`. In Tape 2, the heights of the ¹³C lines are illustrative.
+The infrared rows follow typical band positions, not recorded spectra. The mass spectra and NMR shifts are published data; the sources are in `chem.js`, `chem2.js` and `chem3.js`. In Tape 2, the heights of the ¹³C lines are illustrative. In Tape 3, the four ¹³C shifts are rounded, typical values, and the O–H signal was moved from about 1.5 ppm, where it overlaps the CH₂ signal, to 1.80 ppm. The end screen tells the student both.
 
 ## Files
 
@@ -62,11 +75,12 @@ The infrared rows follow typical band positions, not recorded spectra. The mass 
 | --- | --- |
 | `index.html` | The page, its text and its styles |
 | `game.js` | The engine: controls, questions, scares and the spectrum recorder, plus Tape 1's story |
-| `tape2.js` | Tape 2's story |
-| `chem.js`, `chem2.js` | All of the chemistry, one file per tape: rows, spectra, questions, feedback and the molecule |
+| `tape2.js`, `tape3.js` | The stories of Tapes 2 and 3 |
+| `chem.js`, `chem2.js`, `chem3.js` | All of the chemistry, one file per tape: rows, spectra, questions, feedback and the molecule |
 | `scene.js` | The figure, the fog and the picture |
 | `lot.js`, `cars.js` | Tape 1's parking lot and building, and the cars |
 | `road.js` | Tape 2's road, woods, weigh station, phones and trailer |
+| `pier.js` | Tape 3's sea, pier, depth gauge, buoys and prints |
 | `shaders.js` | Lamp light, fog, wet asphalt and the camcorder look |
 | `audio.js` | All of the sound, made in the browser |
 

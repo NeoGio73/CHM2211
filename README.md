@@ -26,6 +26,7 @@ How to present them, turn on phone votes and edit them: [lectures/README.md](lec
 | --- | --- | --- |
 | Structure from spectra (IR, mass spectrometry, ¹H NMR) | [Row 1710, Tape 1: Parking lot](https://neogio73.github.io/CHM2211/row-1710/) | Horror game, about 6 minutes |
 | Structure from spectra (conjugated C=O, fragmentation, ring patterns, ¹³C NMR) | [Row 1710, Tape 2: Weigh station](https://neogio73.github.io/CHM2211/row-1710/#tape2) | Horror game, about 8 minutes |
+| Structure from spectra (missing molecular ion, D₂O exchange, DEPT-135) | [Row 1710, Tape 3: Fishing pier](https://neogio73.github.io/CHM2211/row-1710/#tape3) | Horror game, about 8 minutes |
 
 What is in it, its controls and its options: [row-1710/README.md](row-1710/README.md).
 

@@ -118,5 +118,6 @@ const MOL = {
 export const TAPE2 = {
 	id: 2, ROWS, transmittance, ROW_T: ROWS.map( transmittance ), MASS, PROTONS, CARBONS, QUESTIONS, NAMES, MOL,
 	glass: { max: 9, w: 16, h: 2.8, y: 2.66 }, // the side of the trailer: 9 ppm on the left, 0 on the right
+	scan: { lo: 28, hi: 146, ticks: [ 40, 60, 80, 100, 120, 140 ], order: [ 134, 119, 91 ], ion: 134 },
 	ends: - 140
 };

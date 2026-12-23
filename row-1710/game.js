@@ -7,20 +7,24 @@ import { createWorld, TIERS } from './scene.js';
 import { Sound } from './audio.js';
 import { TAPE1, structureSVG } from './chem.js';
 import { TAPE2 } from './chem2.js';
+import { TAPE3 } from './chem3.js';
 import { tape2 } from './tape2.js';
+import { tape3 } from './tape3.js';
 
 const $ = id => document.getElementById( id ), clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp, ease = k => k * k * ( 3 - 2 * k );
 const dev = location.hash.startsWith( '#dev' ), N = 17; // rows of lamps, the same on every tape
 
-// the tape in the machine. #tape2 in the address opens the second one
+// the tape in the machine. #tape2 or #tape3 in the address opens that one
+const TAPES = { 1: TAPE1, 2: TAPE2, 3: TAPE3 }, STORY = { 2: tape2, 3: tape3 };
 let T, W, tape, U, vis, ghost, cam, two = null;
 function load( id ) {
 
-	W?.dispose(); T = id === 2 ? TAPE2 : TAPE1; W = createWorld( $( 'view' ), T ); ( { tape, U, vis, ghost, camera: cam } = W );
+	W?.dispose(); T = TAPES[ id ] || TAPE1; W = createWorld( $( 'view' ), T ); ( { tape, U, vis, ghost, camera: cam } = W );
 	if ( T.id === 2 ) { U.uLobby.value = 0; U.uLampI.value = 235; } // the trailer is dark until you get there
+	if ( T.id === 3 ) { U.uLobby.value = 0; U.uLampI.value = 105; } // these lamps hang lower
 
 }
-try { load( /2$/.test( location.hash ) ? 2 : 1 ); } catch ( e ) { $( 'play' ).textContent = 'This browser cannot play the tape'; $( 'info' ).textContent = 'Row 1710 needs WebGL 2. Try a current version of Chrome, Edge, Firefox or Safari.'; throw e; }
+try { load( + ( location.hash.match( /[23]$/ )?.[ 0 ] || 1 ) ); } catch ( e ) { $( 'play' ).textContent = 'This browser cannot play the tape'; $( 'info' ).textContent = 'Row 1710 needs WebGL 2. Try a current version of Chrome, Edge, Firefox or Safari.'; throw e; }
 const snd = new Sound();
 
 // ---------------------------------------------------------------- state
@@ -30,9 +34,10 @@ const P = { z: 5, yaw: 0, pitch: 0.02, limit: 5, back: 5, v: 0, phase: 0, lastTo
 const G = { t: 0, playing: false, paused: false, asking: false, ff: false, misses: 0, ended: false, free: false, guide: null, dark: 0, osd: '', rew: 0, clock: 0,
 	fear: 0, torch: 5, torchNow: 5, glitch: 0, cut: null, hold: false, quiet: true, follow: false, behind: false, minute: 0, batt: false, blur: 0, pass: null };
 const rowGoal = new Float32Array( N ).fill( 1 ), rowRate = new Float32Array( N ).fill( 1.2 ), rowNow = new Float32Array( N ).fill( 1 );
-const seen = { ir: 4000, ms: 0, nmr: 0, part: 0, c: 0, mode: 'ir' };
+const seen = { ir: 4000, ms: 0, nmr: 0, part: 0, c: 0, dept: 0, gone: - 1, mode: 'ir' };
 const lampOf = T => T ** 1.8; // the lamps exaggerate the contrast a little, so that a dark band looks dark
 const amb = { a: new THREE.Color(), b: new THREE.Color() }, NIGHT = [ [ 0.0080, 0.0068, 0.0082 ], [ 0.0036, 0.0032, 0.0060 ] ];
+const DAWNISH = [ new THREE.Color( 0.030, 0.034, 0.046 ), new THREE.Color( 0.016, 0.021, 0.036 ) ]; // the first gray before a sunrise
 const soft = () => opt.lights; // lights-on mode: the story and the chemistry, without the jumps
 
 // ---------------------------------------------------------------- game clock: waits and tweens
@@ -81,7 +86,7 @@ const calmRate = [ 0.22, - 0.14, 0.3 ], back = { n: 0, on: false, t: 0 };
 // it keeps its heaviest end, the one that catches the light, turned toward the camcorder
 const bearing = p => Math.atan2( - ( cam.position.z - p.z ), cam.position.x - p.x );
 let edgeJob = 0;
-function place( x, z, s = 1.05, { y = 0, face = true, rate = calmRate, edge = 0 } = {} ) { back.on = false; edgeJob ++; vis.edge = edge; const g = vis.group; g.visible = true; g.position.set( x, y, z ); g.scale.setScalar( s ); g.rotation.set( 0, face ? bearing( g.position ) + edge * Math.PI / 2 : rand( 0, 6 ), 0 ); vis.face = face; vis.rate = rate; }
+function place( x, z, s = 1.05, { y = 0, face = true, rate = calmRate, edge = 0, water = 0 } = {} ) { back.on = false; vis.water.value = water; edgeJob ++; vis.edge = edge; const g = vis.group; g.visible = true; g.position.set( x, y, z ); g.scale.setScalar( s ); g.rotation.set( 0, face ? bearing( g.position ) + edge * Math.PI / 2 : rand( 0, 6 ), 0 ); vis.face = face; vis.rate = rate; }
 // a flat molecule can turn its edge to you: 0 is broadside, 1 is a line
 function turnTo( e, s ) { const me = ++ edgeJob, from = vis.edge; return tween( s, k => { if ( me === edgeJob ) vis.edge = lerp( from, e, k ); } ); }
 const glide = ( x, z, s ) => { const a = vis.group.position.clone(); return tween( s, k => { vis.group.position.x = lerp( a.x, x, k ); vis.group.position.z = lerp( a.z, z, k ); } ); };
@@ -117,7 +122,7 @@ function read( target, seconds, hint, on, k = 1.35 ) {
 const clues = [];
 function ask( key, closer ) { // closer( n ): where it is when the picture comes back after the nth wrong answer
 
-	const naming = key === 'name', panel = key === 'nmr' || key === 'c13', { NAMES, QUESTIONS } = T, Q = naming ? { reading: 'Unknown report: name of compound', q: 'Four names on the form. Only one fits everything you recorded.', options: NAMES.map( n => ( { ...n, t: n.name } ) ) } : QUESTIONS[ key ];
+	const naming = key === 'name', panel = [ 'nmr', 'c13', 'd2o', 'dept' ].includes( key ), { NAMES, QUESTIONS } = T, Q = naming ? { reading: T.form || 'Unknown report: name of compound', q: 'Four names on the form. Only one fits everything you recorded.', options: NAMES.map( n => ( { ...n, t: n.name } ) ) } : QUESTIONS[ key ];
 	setWalk( false ); setFF( false ); G.asking = true; goal( '' ); refreshKeys();
 	$( 'askHead' ).textContent = Q.reading; $( 'askText' ).textContent = Q.q; $( 'say' ).hidden = true; $( 'go' ).hidden = true;
 	$( 'clues' ).hidden = ! naming; $( 'clues' ).replaceChildren( ...clues.map( c => { const li = document.createElement( 'li' ); li.textContent = c; return li; } ) );
@@ -149,7 +154,7 @@ function ask( key, closer ) { // closer( n ): where it is when the picture comes
 				snd.rewind( 1.3 ); G.osd = '◀◀ REW'; drawOSD();
 				wrong ++; let moved = false;
 				await tween( 1.5, k => { G.rew = opt.calm ? 0 : Math.sin( k * Math.PI ); if ( k > 0.55 && ! moved ) { moved = true; closer?.( wrong ); } } ); G.rew = 0; G.osd = 'PLAY ▶'; drawOSD();
-				if ( closer ) { snd.creak( vis.group.visible ? around( vis.group.position ) : [ 0, 0, 2 ], 0.5, 0.9 ); if ( ! soft() ) snd.sting( 0.14 + 0.10 * wrong ); }
+				if ( closer && T.id !== 3 ) { snd.creak( vis.group.visible ? around( vis.group.position ) : [ 0, 0, 2 ], 0.5, 0.9 ); if ( ! soft() ) snd.sting( 0.14 + 0.10 * wrong ); }
 				all.forEach( ( x, k ) => { x.disabled = was[ k ]; } ); b.disabled = true; b.classList.add( 'no' );
 				$( 'say' ).textContent = o.no; $( 'say' ).className = ''; $( 'say' ).hidden = false; $( 'ask' ).scrollTop = 9999;
 
@@ -398,7 +403,7 @@ function lookBack( dt ) {
 
 	if ( ! G.behind || soft() || G.asking || G.cut || G.hold ) { if ( back.on && ! G.behind ) gone(); return; }
 	const c = Math.cos( P.yaw );
-	if ( ! back.on && c < - 0.35 && ! vis.group.visible ) { const d = [ 11.5, 8, 6 ][ Math.min( back.n, 2 ) ]; place( pathX( P.z ) + 0.2, P.z + d, T.MOL.flat ? 0.9 : 1.05, { edge: T.MOL.flat ? 1 : 0 } ); if ( T.MOL.flat ) turnTo( 0, 0.5 ); back.on = true; back.t = 0; snd.hush( true, 0.05 ); }
+	if ( ! back.on && c < - 0.35 && ! vis.group.visible ) { const d = [ 11.5, 8, 6 ][ Math.min( back.n, 2 ) ]; place( pathX( P.z ) + 0.2, P.z + d, T.MOL.flat ? 0.9 : 1.05, { edge: T.MOL.flat ? 1 : 0 } ); if ( T.MOL.flat ) turnTo( 0, 0.5 ); if ( two?.behind ) two.behind( d ); back.on = true; back.t = 0; snd.hush( true, 0.05 ); }
 	else if ( back.on ) {
 
 		back.t += dt; const last = back.n >= 2 && back.t > 0.9;
@@ -410,16 +415,46 @@ function lookBack( dt ) {
 
 // ---------------------------------------------------------------- on-screen display and the spectrum recorder
 
+// water on the glass in front of you. kind: 'drop' or 'print'. x and y run 0 to 1 across the picture
+const lens = []; G.fogged = 0; G.fogTo = 0;
+function onLens( kind, x, y, size, seconds ) { lens.push( { kind, x, y, size, all: seconds, left: seconds, slide: 0 } ); }
+function drawLens( g, w ) {
+
+	if ( G.fogged > 0.01 ) { const r = g.createRadialGradient( w * 0.5, 400, 40, w * 0.5, 400, Math.max( w, 720 ) * 0.62 ); r.addColorStop( 0, `rgba(150,158,166,${ 0.62 * G.fogged })` ); r.addColorStop( 0.55, `rgba(150,158,166,${ 0.40 * G.fogged })` ); r.addColorStop( 1, 'rgba(150,158,166,0)' ); g.fillStyle = r; g.fillRect( 0, 0, w, 720 ); }
+	for ( const l of lens ) {
+
+		const a = clamp( l.left / l.all * 2, 0, 1 ), x = l.x * w, y = l.y * 720 + l.slide, s = l.size; g.save(); g.globalAlpha = a; g.translate( x, y );
+		const blob = ( bx, by, rx, ry, rot = 0 ) => { g.beginPath(); g.ellipse( bx, by, rx, ry, rot, 0, 7 ); const q = g.createRadialGradient( bx - rx * 0.2, by + ry * 0.3, 1, bx, by, Math.max( rx, ry ) ); q.addColorStop( 0, 'rgba(210,214,214,.34)' ); q.addColorStop( 0.7, 'rgba(120,124,130,.20)' ); q.addColorStop( 0.92, 'rgba(12,12,16,.55)' ); q.addColorStop( 1, 'rgba(12,12,16,.12)' ); g.fillStyle = q; g.fill(); g.fillStyle = 'rgba(255,255,255,.30)'; g.beginPath(); g.ellipse( bx - rx * 0.32, by - ry * 0.38, rx * 0.12, ry * 0.08, rot, 0, 7 ); g.fill(); };
+		if ( l.kind === 'drop' ) { blob( 0, 0, s, s * 1.12 ); blob( s * 1.5, - s * 0.7, s * 0.3, s * 0.32 ); blob( - s * 1.2, s * 0.9, s * 0.22, s * 0.25 ); }
+		else {
+
+			// a print wiped into the breath on the glass: you see through it, it is wet at the edges, and it runs
+			g.rotate( - 0.14 ); g.lineCap = 'round'; g.lineJoin = 'round';
+			const shape = grow => { // palm, then four long fingers, each narrower toward the tip
+				g.beginPath(); g.ellipse( 0, s * 0.34, s * 0.31 + grow, s * 0.40 + grow, 0, 0, 7 ); g.fill(); g.beginPath(); g.ellipse( 0, s * 0.06, s * 0.42 + grow, s * 0.22 + grow, 0, 0, 7 ); g.fill();
+				for ( const [ ang, len, bend ] of [ [ - 0.62, 1.18, - 0.10 ], [ - 0.21, 1.52, - 0.03 ], [ 0.17, 1.48, 0.05 ], [ 0.58, 1.10, 0.12 ] ] ) for ( let i = 0; i < 9; i ++ ) { const q = t => { const A = ang + bend * t * 2, R = ( 0.16 + len * t ) * s; return [ Math.sin( A ) * R, - Math.cos( A ) * R + s * 0.02 ]; }; g.lineWidth = s * ( 0.235 - 0.125 * i / 9 + ( i === 4 || i === 7 ? 0.018 : 0 ) ) + grow * 2; g.beginPath(); g.moveTo( ...q( i / 9 ) ); g.lineTo( ...q( ( i + 1 ) / 9 ) ); g.stroke(); }
+				for ( let i = 0; i < 7; i ++ ) { const x0 = ( - 0.36 + i * 0.125 ) * s, len = ( 0.18 + ( i * 37 % 11 ) / 11 * 0.75 ) * s * Math.min( 1, l.slide / 12 ); g.lineWidth = s * 0.030 + grow; g.beginPath(); g.moveTo( x0, s * 0.5 ); g.lineTo( x0 + Math.sin( i * 2.1 ) * 3, s * 0.62 + len ); g.stroke(); g.beginPath(); g.ellipse( x0 + Math.sin( i * 2.1 ) * 3, s * 0.63 + len, s * 0.026 + grow * 0.6, s * 0.040 + grow * 0.6, 0, 0, 7 ); g.fill(); }
+			};
+			g.fillStyle = g.strokeStyle = 'rgb(206,213,218)'; g.globalAlpha = a * 0.26; shape( 4 );
+			g.globalAlpha = 1; g.globalCompositeOperation = 'destination-out'; g.fillStyle = g.strokeStyle = `rgba(0,0,0,${ a })`; shape( 0 ); g.globalCompositeOperation = 'source-over';
+
+		}
+		g.restore();
+
+	}
+
+}
+
 let osdFont = 'monospace', osdKey = '';
 function drawOSD() {
 
-	const { c, g } = W.osd.userData, [ w, h ] = W.size, cw = Math.round( 720 * w / h ), t0 = T.id === 2 ? 40 : 12, min = G.minute ? G.minute + t0 - 12 : t0 + Math.floor( G.clock / 60 ), low = G.batt && Math.floor( G.t * 1.4 ) % 2 === 0;
-	const key = [ G.osd, low, min, cw, osdFont, tape.uBlue.value ].join(); if ( key === osdKey ) return; osdKey = key;
+	const { c, g } = W.osd.userData, [ w, h ] = W.size, cw = Math.round( 720 * w / h ), K = T.clock || ( T.id === 2 ? { hour: 3, minute: 40, date: 'FEB.  6 1993' } : { hour: 4, minute: 12, date: 'FEB.  5 1993' } ), t0 = K.minute, min = G.minute ? G.minute + t0 - 12 : t0 + Math.floor( G.clock / 60 ), low = G.batt && Math.floor( G.t * 1.4 ) % 2 === 0;
+	const key = [ G.osd, low, min, cw, osdFont, tape.uBlue.value, lens.length || G.fogged > 0.01 ? G.t : 0 ].join(); if ( key === osdKey ) return; osdKey = key;
 	if ( c.width !== cw ) { c.width = cw; W.osd.dispose(); }
-	g.clearRect( 0, 0, c.width, 720 ); const z = clamp( cw / 960, 0.62, 1 ) * 42; g.font = `${ z }px ${ osdFont }`; g.textBaseline = 'alphabetic';
+	g.clearRect( 0, 0, c.width, 720 ); drawLens( g, cw ); const z = clamp( cw / 960, 0.62, 1 ) * 42; g.font = `${ z }px ${ osdFont }`; g.textBaseline = 'alphabetic';
 	const put = ( t, x, y, al = 'left' ) => { g.textAlign = al; g.lineWidth = 5; g.strokeStyle = 'rgba(0,0,0,.6)'; g.strokeText( t, x, y ); g.fillStyle = '#f2f2ee'; g.fillText( t, x, y ); };
 	const m = cw * 0.075; if ( G.osd ) put( G.osd, m, 96 );
-	if ( ! tape.uBlue.value ) { put( `AM  ${ T.id === 2 ? 3 : 4 }:${ min }`, m, 96 + z ); put( `FEB.  ${ T.id === 2 ? 6 : 5 } 1993`, m, 96 + z * 1.95 ); }
+	if ( ! tape.uBlue.value ) { put( `AM  ${ K.hour }:${ String( min ).padStart( 2, '0' ) }`, m, 96 + z ); put( K.date, m, 96 + z * 1.95 ); }
 	if ( low ) put( 'BATT', cw - m, 96, 'right' );
 	W.osd.needsUpdate = true;
 
@@ -430,17 +465,17 @@ const css = '#ffb04a';
 // so the lines can be counted. Each knock adds its line.
 function drawNMR( g, w, h ) {
 
-	const { PROTONS } = T, max = T.glass.max, n = PROTONS.length, gap = 6, bw = ( w - 16 - gap * ( n - 1 ) ) / n, full = h > 165, bt = 24, bh = full ? Math.min( 112, h * 0.50 ) : h - bt - 8, L = 12, R = w - 12, B = h - 20, X = p => L + ( max + 0.4 - p ) / ( max + 0.8 ) * ( R - L );
-	const font = ( px, b = '' ) => { g.font = `${ b } ${ px }px "Atkinson Hyperlegible", sans-serif`; }, on = i => i < seen.nmr ? PROTONS[ i ].lines.length : i === seen.nmr ? seen.part : 0;
+	const { PROTONS } = T, max = T.glass.max, n = PROTONS.length, gap = 6, bw = ( w - 16 - gap * ( n - 1 ) ) / n, full = h > 165, bt = 24, bh = full ? Math.min( 112, h * 0.50 ) : h - bt - 8, L = 12, R = w - 12, B = h - 20, pad = max < 4 ? 0.12 : 0.4, tall = Math.max( ...PROTONS.map( p => p.H ) ), X = p => L + ( max + pad - p ) / ( max + 2 * pad ) * ( R - L );
+	const font = ( px, b = '' ) => { g.font = `${ b } ${ px }px "Atkinson Hyperlegible", sans-serif`; }, on = i => i === seen.gone ? 0 : i < seen.nmr ? PROTONS[ i ].lines.length : i === seen.nmr ? seen.part : 0;
 	g.textAlign = 'center'; g.lineJoin = 'round';
 	const sT = bt + bh + 24, sH = B - sT; // room for the whole spectrum
 	if ( full ) {
 
 		g.strokeStyle = '#6b6770'; g.lineWidth = 1; g.beginPath(); g.moveTo( L, B ); g.lineTo( R, B ); g.stroke(); font( 13 );
-		for ( let p = max - max % 2; p >= 0; p -= 2 ) { g.beginPath(); g.moveTo( X( p ), B ); g.lineTo( X( p ), B + 4 ); g.stroke(); g.fillStyle = '#bdb9b2'; g.fillText( p, X( p ), h - 4 ); }
+		for ( let p = max - max % 2; p >= 0; p -= max < 4 ? 0.5 : 2 ) { g.beginPath(); g.moveTo( X( p ), B ); g.lineTo( X( p ), B + 4 ); g.stroke(); g.fillStyle = '#bdb9b2'; g.fillText( p, X( p ), h - 4 ); }
 		// one continuous trace, heights true to the areas
 		g.strokeStyle = css; g.lineWidth = 1.8; g.beginPath();
-		for ( let x = L; x <= R; x += 0.5 ) { let y = 0; PROTONS.forEach( ( p, i ) => { const k = on( i ), d = x - X( p.ppm ), s = p.broad ? 9 : 1.7; if ( k && Math.abs( d ) < 30 ) y += ( p.broad ? 0.12 : p.H / 3 * k / p.lines.length ) * Math.exp( - d * d / ( 2 * s * s ) ); } ); g.lineTo( x, B - 1.5 - sH * Math.min( 1, y ) ); }
+		for ( let x = L; x <= R; x += 0.5 ) { let y = 0; PROTONS.forEach( ( p, i ) => { const k = on( i ), d = x - X( p.ppm ), s = p.broad ? 9 : 1.7; if ( k && Math.abs( d ) < 30 ) y += ( p.broad ? 0.12 : p.H / tall * k / p.lines.length ) * Math.exp( - d * d / ( 2 * s * s ) ); } ); g.lineTo( x, B - 1.5 - sH * Math.min( 1, y ) ); }
 		g.lineTo( R, B - 1.5 ); g.stroke();
 
 	}
@@ -448,8 +483,9 @@ function drawNMR( g, w, h ) {
 
 		const x0 = 8 + i * ( bw + gap ), cx = x0 + bw / 2, k = on( i ), base = bt + bh - 22, top = bt + 40, H = base - top, done = i < seen.nmr;
 		g.strokeStyle = k ? '#8a858f' : '#3f3c44'; g.lineWidth = 1; g.strokeRect( x0 + 0.5, bt + 0.5, bw - 1, bh - 1 );
+		if ( i === seen.gone ) { g.fillStyle = '#c9c6bf'; font( 13 ); g.fillText( `${ p.ppm.toFixed( 2 ) } ppm`, cx, bt + 17 ); g.fillText( 'gone', cx, bt + bh / 2 + 2 ); g.fillText( 'after D₂O', cx, bt + bh / 2 + 18 ); }
 		if ( ! k ) return;
-		if ( full ) { g.beginPath(); g.moveTo( x0, bt + bh ); const tip = B - 7 - sH * ( p.broad ? 0.12 : p.H / 3 * k / p.lines.length ); g.lineTo( X( p.ppm ) - 3, tip ); g.moveTo( x0 + bw, bt + bh ); g.lineTo( X( p.ppm ) + 3, tip ); g.stroke(); }
+		if ( full ) { g.beginPath(); g.moveTo( x0, bt + bh ); const tip = B - 7 - sH * ( p.broad ? 0.12 : p.H / tall * k / p.lines.length ); g.lineTo( X( p.ppm ) - 3, tip ); g.moveTo( x0 + bw, bt + bh ); g.lineTo( X( p.ppm ) + 3, tip ); g.stroke(); }
 		g.fillStyle = '#fff'; font( bw < 80 ? 13 : 14, '700' ); g.fillText( `${ p.ppm.toFixed( 2 ) }${ bw < 66 ? '' : ' ppm' }`, cx, bt + 17 ); if ( done ) { g.fillStyle = css; g.fillText( `area ${ p.H } H`, cx, bt + 33 ); }
 		g.strokeStyle = css; g.lineWidth = 2.4; g.beginPath(); g.moveTo( x0 + 5, base ); const m = p.lines.length, step = Math.min( 19, ( bw - 24 ) / 4 ), hi = Math.max( ...p.lines );
 		if ( p.broad ) for ( let d = - bw * 0.42; d <= bw * 0.42; d += 1 ) g.lineTo( cx + d, base - H * 0.5 * Math.exp( - d * d / ( bw * bw * 0.030 ) ) );
@@ -458,25 +494,25 @@ function drawNMR( g, w, h ) {
 		if ( p.broad ) g.fillText( 'broad', cx, base + 16 ); else for ( let j = 0; j < k; j ++ ) g.fillText( j + 1, cx + ( j - ( m - 1 ) / 2 ) * step, base + 16 ); // count them
 
 	} );
-	$( 'trace' ).setAttribute( 'aria-label', 'Proton NMR recorded so far. ' + PROTONS.slice( 0, seen.nmr ).map( p => `${ p.ppm.toFixed( 2 ) } ppm: ${ p.broad ? 'one broad line' : p.lines.length === 1 ? 'one line' : p.lines.length + ' lines, relative heights ' + p.lines.join( ' to ' ) }, area ${ p.H } H.` ).join( ' ' ) );
+	$( 'trace' ).setAttribute( 'aria-label', 'Proton NMR recorded so far. ' + PROTONS.slice( 0, seen.nmr ).map( ( p, i ) => `${ p.ppm.toFixed( 2 ) } ppm: ${ i === seen.gone ? 'gone after D₂O' : p.broad ? 'one broad line' : p.lines.length === 1 ? 'one line' : p.lines.length + ' lines, relative heights ' + p.lines.join( ' to ' ) }, area ${ p.H } H.` ).join( ' ' ) );
 
 }
 
 // Carbon NMR: one line for each kind of carbon, with its shift written above it. Heights don't count carbons here.
 function drawC13( g, w, h ) {
 
-	const C = T.CARBONS, L = 12, R = w - 12, B = h - 20, top = 24, X = p => L + ( 210 - p ) / 215 * ( R - L ), lb = top + 20, n = C.length, cw = ( w - 12 ) / n, st = lb + 26;
+	const C = T.CARBONS, S = T.c13 || { max: 200, step: 50, digits: 1 }, dept = seen.dept > 0, L = 12, R = w - 12, B = h - 20, top = 24, X = p => L + ( S.max * 1.05 - p ) / ( S.max * 1.075 ) * ( R - L ), lb = top + 20, n = C.length, cw = ( w - 12 ) / n, st = lb + 26, mid = dept ? ( st + B ) / 2 - 2 : B;
 	const font = ( px, b = '' ) => { g.font = `${ b } ${ px }px "Atkinson Hyperlegible", sans-serif`; }; g.textAlign = 'center';
-	g.strokeStyle = '#6b6770'; g.lineWidth = 1; g.beginPath(); g.moveTo( L, B ); g.lineTo( R, B ); g.stroke(); font( 13 );
-	for ( let p = 200; p >= 0; p -= 50 ) { g.beginPath(); g.moveTo( X( p ), B ); g.lineTo( X( p ), B + 4 ); g.stroke(); g.fillStyle = '#bdb9b2'; g.fillText( p, X( p ), h - 4 ); }
+	g.strokeStyle = '#6b6770'; g.lineWidth = 1; g.beginPath(); g.moveTo( L, mid ); g.lineTo( R, mid ); if ( dept ) { g.moveTo( L, B ); g.lineTo( R, B ); } g.stroke(); font( 13 );
+	for ( let p = S.max; p >= 0; p -= S.step ) { g.beginPath(); g.moveTo( X( p ), B ); g.lineTo( X( p ), B + 4 ); g.stroke(); g.fillStyle = '#bdb9b2'; g.fillText( p, X( p ), h - 4 ); }
 	C.forEach( ( c, i ) => {
 
-		if ( i >= seen.c ) return; const x = X( c.ppm ), y = B - ( B - st - 6 ) * c.h, cx = 6 + ( i + 0.5 ) * cw;
-		g.strokeStyle = '#8a858f'; g.lineWidth = 1; g.beginPath(); g.moveTo( cx, lb + 5 ); g.lineTo( cx, lb + 9 ); g.lineTo( x, st ); g.lineTo( x, y - 3 ); g.stroke();
-		g.strokeStyle = css; g.lineWidth = 2.6; g.beginPath(); g.moveTo( x, B - 1 ); g.lineTo( x, y ); g.stroke(); g.fillStyle = '#fff'; font( cw < 46 ? 12 : 13, '700' ); g.fillText( c.ppm.toFixed( 1 ), cx, lb );
+		if ( i >= seen.c ) return; const k = dept ? c.dept * seen.dept + ( 1 - seen.dept ) : 1, x = X( c.ppm ), y = mid - ( mid - st - 6 ) * c.h * k, cx = 6 + ( i + 0.5 ) * cw, gone = dept && c.dept === 0;
+		g.strokeStyle = '#8a858f'; g.lineWidth = 1; g.beginPath(); g.moveTo( cx, lb + 5 ); g.lineTo( cx, lb + 9 ); g.lineTo( x, st ); g.lineTo( x, Math.min( y, mid ) - 3 ); g.stroke();
+		g.strokeStyle = css; g.lineWidth = 2.6; if ( Math.abs( y - mid ) > 1 ) { g.beginPath(); g.moveTo( x, mid ); g.lineTo( x, y ); g.stroke(); } g.fillStyle = '#fff'; font( cw < 46 ? 12 : 13, '700' ); g.fillText( c.ppm.toFixed( S.digits ), cx, lb ); if ( gone && seen.dept > 0.9 ) { g.fillStyle = '#c9c6bf'; font( 13 ); g.fillText( 'gone', x, mid + 16 ); }
 
 	} );
-	$( 'trace' ).setAttribute( 'aria-label', `Carbon NMR recorded so far: ${ seen.c } signals. ` + C.slice( 0, seen.c ).map( c => `${ c.ppm.toFixed( 1 ) } ppm` ).join( ', ' ) );
+	$( 'trace' ).setAttribute( 'aria-label', `${ dept ? 'DEPT-135' : 'Carbon NMR' } recorded so far: ${ seen.c } signals. ` + C.slice( 0, seen.c ).map( c => `${ c.ppm.toFixed( S.digits ) } ppm${ dept ? [ ', down', ', gone', ', up' ][ c.dept + 1 ] : '' }` ).join( ', ' ) );
 
 }
 
@@ -487,7 +523,7 @@ function drawTrace() {
 	if ( c.width !== Math.round( r.width * d ) || c.height !== Math.round( r.height * d ) ) { c.width = Math.round( r.width * d ); c.height = Math.round( r.height * d ); }
 	const g = c.getContext( '2d' ), w = r.width, h = r.height; g.setTransform( d, 0, 0, d, 0, 0 ); g.clearRect( 0, 0, w, h );
 	const L = 36, R = w - 10, T0 = 26, B = h - 22; g.font = '13px "Atkinson Hyperlegible", sans-serif'; g.fillStyle = '#c9c6bf'; g.textAlign = 'left';
-	const title = { ir: 'Infrared: % transmittance, cm⁻¹', ms: 'Mass spectrum: m/z', nmr: '¹H NMR: δ in ppm. Each signal, enlarged to fit', c13: `¹³C NMR: δ in ppm${ seen.c ? `. ${ seen.c } signal${ seen.c > 1 ? 's' : '' }` : '' }` }[ seen.mode ]; g.fillText( title, 8, 16 );
+	const title = { ir: 'Infrared: % transmittance, cm⁻¹', ms: 'Mass spectrum: m/z', nmr: seen.gone >= 0 ? '¹H NMR after D₂O: δ in ppm' : '¹H NMR: δ in ppm. Each signal, enlarged to fit', c13: `${ seen.dept > 0 ? 'DEPT-135' : '¹³C NMR' }: δ in ppm${ seen.dept > 0 ? '' : seen.c ? `. ${ seen.c } signal${ seen.c > 1 ? 's' : '' }` : '' }` }[ seen.mode ]; g.fillText( title, 8, 16 );
 	if ( seen.mode === 'nmr' ) { drawNMR( g, w, h ); return; } if ( seen.mode === 'c13' ) { drawC13( g, w, h ); return; }
 	g.strokeStyle = '#4a474e'; g.lineWidth = 1; g.beginPath(); g.moveTo( L, T0 ); g.lineTo( L, B ); g.lineTo( R, B ); g.stroke(); g.textAlign = 'center';
 	const axis = ( ticks, X ) => ticks.forEach( t => { const x = X( t ); g.fillStyle = '#a9a6a0'; g.fillText( t, clamp( x, L + 8, R - 12 ), h - 6 ); g.beginPath(); g.moveTo( x, B ); g.lineTo( x, B + 4 ); g.stroke(); } );
@@ -497,11 +533,12 @@ function drawTrace() {
 		g.textAlign = 'right'; g.fillText( '100', L - 5, T0 + 5 ); g.fillText( '0', L - 5, B + 3 );
 		if ( seen.ir < 3990 ) { g.strokeStyle = css; g.lineWidth = 2; g.lineJoin = 'round'; g.beginPath(); for ( let v = 4000; v >= seen.ir; v -= 8 ) g.lineTo( X( v ), Y( transmittance( v ) ) ); g.stroke(); g.fillStyle = '#fff'; ROWS.forEach( ( v, i ) => { if ( v >= seen.ir ) { g.beginPath(); g.arc( X( v ), Y( ROW_T[ i ] ), 2.6, 0, 7 ); g.fill(); } } ); }
 
-	} else if ( seen.mode === 'ms' && T.id === 2 ) {
+	} else if ( seen.mode === 'ms' && T.id > 1 ) {
 
-		// what the scale has read so far: 134, then 119, then 91, then every smaller peak on the published list
-		const X = m => L + ( m - 28 ) / 118 * ( R - L ), big = [ 134, 119, 91 ]; axis( [ 40, 60, 80, 100, 120, 140 ], X );
-		for ( const m of MASS ) { const i = big.indexOf( m.mz ), k = clamp( seen.ms - ( i < 0 ? 3 : i ), 0, 1 ); if ( k < 0.02 ) continue; g.strokeStyle = css; g.lineWidth = i < 0 ? 2 : 3.6; const y = B - ( B - T0 - 15 ) * m.rel / 100 * k; g.beginPath(); g.moveTo( X( m.mz ), B ); g.lineTo( X( m.mz ), y ); g.stroke(); if ( i >= 0 && k >= 1 ) { g.fillStyle = '#fff'; g.fillText( i ? m.mz : 'M 134', X( m.mz ), y - 4 ); } }
+		// the big peaks in the order they were read, then every smaller one on the published list
+		const C = T.scan, X = m => L + ( m - C.lo ) / ( C.hi - C.lo ) * ( R - L ), big = C.order, n = big.length; axis( C.ticks, X );
+		for ( const m of MASS ) { const i = big.indexOf( m.mz ), k = clamp( seen.ms - ( i < 0 ? n : i ), 0, 1 ); if ( k < 0.02 ) continue; g.strokeStyle = css; g.lineWidth = i < 0 ? 2 : 3.6; const y = B - ( B - T0 - 15 ) * m.rel / 100 * k; g.beginPath(); g.moveTo( X( m.mz ), B ); g.lineTo( X( m.mz ), y ); g.stroke(); if ( i >= 0 && k >= 1 ) { g.fillStyle = '#fff'; g.fillText( m.mz === C.ion ? `M ${ m.mz }` : m.mz, X( m.mz ) + ( C.nudge?.[ m.mz ] || 0 ), y - 4 ); } }
+		if ( C.missing && seen.m ) { g.setLineDash( [ 3, 4 ] ); g.strokeStyle = '#a9a6a0'; g.lineWidth = 1.5; g.beginPath(); g.moveTo( X( C.missing ), B ); g.lineTo( X( C.missing ), T0 + 34 ); g.stroke(); g.setLineDash( [] ); g.fillStyle = '#fff'; g.fillText( 'M?', X( C.missing ), T0 + 29 ); }
 
 	} else if ( seen.mode === 'ms' ) {
 
@@ -603,7 +640,7 @@ function tick( dt ) {
 	const bright = clamp( near + U.uFlood.value / 24000 * 0.55 + ( P.z < - 165 ? 0.45 * U.uLobby.value : 0 ) + ( G.ended ? 0.35 : 0 ), 0, 1 );
 	expo += ( lerp( 1.12, 0.74, bright ** 0.7 ) - expo ) * ( 1 - Math.exp( - dt * 0.9 ) );
 	W.post.exposure = expo * ( opt.lights ? 1.5 : 1 ) * ( G.cut ? 1.55 : 1 ); tape.uGain.value = lerp( 1.7, 0.95, bright );
-	if ( ! G.ended ) { amb.a.setRGB( ...NIGHT[ 0 ] ); amb.b.setRGB( ...NIGHT[ 1 ] ); if ( opt.lights ) { amb.a.multiplyScalar( 5 ); amb.b.multiplyScalar( 5 ); } }
+	if ( ! G.ended ) { amb.a.setRGB( ...NIGHT[ 0 ] ); amb.b.setRGB( ...NIGHT[ 1 ] ); if ( G.pre ) { amb.a.lerp( DAWNISH[ 0 ], G.pre * 0.5 ); amb.b.lerp( DAWNISH[ 1 ], G.pre * 0.5 ); } if ( opt.lights ) { amb.a.multiplyScalar( 5 ); amb.b.multiplyScalar( 5 ); } }
 	const ka = 1 - Math.exp( - dt * 0.8 ); U.uAmb.value.lerp( amb.a, ka ); U.uAmbTop.value.lerp( amb.b, ka );
 
 	W.place.live?.( dt, t, cam.position.z );
@@ -613,11 +650,12 @@ function tick( dt ) {
 	// the autofocus loses its nerve when something is close
 	const hunt = opt.calm || soft() ? 0 : seenNear > 0.55 ? 0.010 * ( seenNear - 0.4 ) * ( 0.5 + 0.5 * Math.sin( t * 2.6 ) ) : 0; G.blur += ( hunt - G.blur ) * ( 1 - Math.exp( - dt * 5 ) ); W.post.blur = G.blur;
 	G.glitch = Math.max( 0, G.glitch - dt );
+	G.fogged += ( G.fogTo - G.fogged ) * ( 1 - Math.exp( - dt * ( G.fogTo > G.fogged ? 1.6 : 0.8 ) ) ); for ( let i = lens.length - 1; i >= 0; i -- ) { const l = lens[ i ]; l.left -= dt; l.slide += dt * ( l.kind === 'drop' ? 5 + l.size * 0.5 : 6 ); if ( l.left <= 0 ) lens.splice( i, 1 ); }
 	tape.uTime.value = U.uTime.value; tape.uRew.value = Math.max( G.rew, G.glitch > 0 ? ( opt.calm ? 0.12 : 0.85 ) : 0, G.ff && ! opt.calm ? 0.28 : 0 );
 	bandT -= dt; if ( bandT < - 2.6 ) bandT = 7 + Math.random() * 9; tape.uBand.value = bandT < 0 && ! opt.calm ? 1.05 + bandT / 2.4 * 1.1 : - 1;
 
 	// sound that follows the scene
-	if ( snd.ctx ) { let hum = 0; for ( let r = 0; r < N; r ++ ) hum += rowNow[ r ] / ( 1 + ( ( W.rowZ( r ) - P.z ) / 6 ) ** 2 ); snd.to( snd.hum, 0.022 * Math.min( 1.6, hum ), 0.2 ); const d = vis.group.visible ? vis.group.position.distanceTo( W.camera.position ) : 99; snd.to( snd.bugs, T.id === 2 && G.playing && ! G.ended && ! snd.still && ! vis.group.visible && ! ghost.group.visible && P.z > - 160 ? 0.011 : 0, 0.10 ); snd.to( snd.near, vis.reveal.value > 0.3 ? 0 : 0.34 * clamp( 1 - d / 52, 0, 1 ), 0.7 );
+	if ( snd.ctx ) { let hum = 0; for ( let r = 0; r < N; r ++ ) hum += rowNow[ r ] / ( 1 + ( ( W.rowZ( r ) - P.z ) / 6 ) ** 2 ); snd.to( snd.hum, 0.022 * Math.min( 1.6, hum ), 0.2 ); const d = vis.group.visible ? vis.group.position.distanceTo( W.camera.position ) : 99; snd.to( snd.bugs, T.id === 2 && G.playing && ! G.ended && ! snd.still && ! vis.group.visible && ! ghost.group.visible && P.z > - 160 ? 0.011 : 0, 0.10 ); snd.to( snd.sea, T.id === 3 && G.playing && ! snd.still ? 0.30 : 0, snd.still ? 0.35 : 1.4 ); snd.to( snd.near, vis.reveal.value > 0.3 ? 0 : 0.34 * clamp( 1 - d / 52, 0, 1 ), 0.7 );
 		if ( G.playing && ! G.ended ) {
 
 			const f = G.fear; if ( ( breathT -= dt ) < 0 ) { const len = lerp( 3.8, 1.5, f ); breathT = len; if ( f > 0.06 ) snd.breath( f, len ); }
@@ -628,7 +666,7 @@ function tick( dt ) {
 		}
 	}
 
-	traceT -= dt; if ( traceT < 0 && G.playing ) { traceT = 0.12; drawTrace(); drawOSD(); }
+	traceT -= dt; if ( traceT < 0 && G.playing ) { traceT = 0.12; drawTrace(); drawOSD(); } else if ( lens.length || G.fogged > 0.01 ) drawOSD();
 
 }
 
@@ -677,30 +715,30 @@ function frame( now ) {
 function begin() {
 
 	snd.start(); $( 'title' ).hidden = true; $( 'deck' ).hidden = false; G.playing = true; G.clock = 0; refreshKeys(); fit(); $( 'view' ).focus( { preventScroll: true } );
-	P.z = 5; P.yaw = 0; P.pitch = 0.02; if ( T.id === 2 ) { two = tape2( A ); two.script(); } else script();
+	P.z = 5; P.yaw = 0; P.pitch = 0.02; snd.wood = T.id === 3; if ( STORY[ T.id ] ) { two = STORY[ T.id ]( A ); two.script(); } else script();
 
 }
-// what Tape 2's script needs from the engine
-const A = { G, P, seen, wait, tween, until, say, goal, dim, place, gone, turnTo, around, glitch, vanish, walkTo, read, ask, hold, wide, snd, aim, rand, pick, lampOf, pathX, soft, amb, opt, drawTrace, cutaway, rowGoal, rowRate, interpRow, setWalk, setFF, intro, outro, finish, wake, replay, seenBy, show, bearing,
+// what the other tapes' scripts need from the engine
+const A = { G, P, seen, wait, tween, until, say, goal, dim, place, gone, turnTo, around, glitch, vanish, walkTo, read, ask, hold, wide, snd, aim, rand, pick, lampOf, pathX, soft, amb, opt, drawTrace, cutaway, rowGoal, rowRate, interpRow, setWalk, setFF, intro, outro, finish, wake, replay, seenBy, show, bearing, onLens, lens, refreshKeys,
 	get W() { return W; }, get U() { return U; }, get T() { return T; }, get vis() { return vis; }, get ghost() { return ghost; }, get cam() { return cam; } };
 
 $( 'play' ).onclick = begin;
-const rewindTo = id => { location.hash = id === 2 ? '#tape2' : ''; location.reload(); };
-$( 'again' ).onclick = () => rewindTo( T.id ); $( 'next' ).onclick = () => rewindTo( 3 - T.id );
-$( 'stay' ).onclick = () => { $( 'end' ).hidden = true; G.free = true; P.limit = - 188; P.back = 5; goal( T.id === 2 ? 'The road is yours' : 'The lot is yours' ); refreshKeys(); };
+const rewindTo = id => { location.hash = id > 1 ? `#tape${ id }` : ''; location.reload(); }, after = () => T.id % 3 + 1;
+$( 'again' ).onclick = () => rewindTo( T.id ); $( 'next' ).onclick = () => rewindTo( after() );
+$( 'stay' ).onclick = () => { $( 'end' ).hidden = true; G.free = true; P.limit = T.id === 3 ? - 201 : - 188; P.back = 5; goal( [ '', 'The lot is yours', 'The road is yours', 'The pier is yours' ][ T.id ] ); refreshKeys(); };
 
-// the title screen: two cassettes, and the place each one was filmed behind them
+// the title screen: the cassettes, and the place each one was filmed behind them
 function label() {
 
 	document.querySelectorAll( '[data-tape]' ).forEach( e => { e.hidden = + e.dataset.tape !== T.id; } );
-	for ( const n of [ 1, 2 ] ) $( 'pick' + n ).setAttribute( 'aria-pressed', n === T.id );
-	$( 'view' ).setAttribute( 'aria-label', T.id === 2 ? 'Camcorder view of a foggy road through pine woods at night' : 'Camcorder view of a foggy parking lot at night' ); $( 'next' ).textContent = T.id === 2 ? 'Play Tape 1' : 'Play Tape 2';
+	for ( const n of [ 1, 2, 3 ] ) $( 'pick' + n ).setAttribute( 'aria-pressed', n === T.id );
+	$( 'view' ).setAttribute( 'aria-label', [ '', 'Camcorder view of a foggy parking lot at night', 'Camcorder view of a foggy road through pine woods at night', 'Camcorder view of a fishing pier in sea fog at night' ][ T.id ] ); $( 'next' ).textContent = `Play Tape ${ after() }`;
 
 }
 function setScene() { if ( T.id === 1 ) W.stool.position.set( 0.95, 0, - 77 ); label(); applyOptions(); fit(); }
-for ( const n of [ 1, 2 ] ) $( 'pick' + n ).onclick = () => { if ( n === T.id || G.playing ) return; load( n ); setScene(); tick( 0.016 ); W.render(); };
+for ( const n of [ 1, 2, 3 ] ) $( 'pick' + n ).onclick = () => { if ( n === T.id || G.playing ) return; load( n ); setScene(); tick( 0.016 ); W.render(); };
 
 setScene();
 Promise.race( [ document.fonts?.load( '40px VT323' ) || Promise.resolve(), new Promise( r => setTimeout( r, 2500 ) ) ] ).then( () => { if ( document.fonts?.check( '40px VT323' ) ) osdFont = 'VT323, monospace'; osdKey = ''; drawOSD(); } ).catch( () => {} );
 tick( 0.016 ); W.render(); showTier( dev ? 'test mode' : 'measuring…' ); const ready = () => { $( 'play' ).disabled = false; $( 'play' ).textContent = 'Play the tape'; };
-if ( dev ) window.__u = { G, P, get W() { return W; }, get U() { return U; }, get vis() { return vis; }, get ghost() { return ghost; }, get two() { return two; }, get T() { return T; }, seen, A, turnTo, tick, opt, rowNow, rowGoal, fit, begin, setTier: k => { auto = false; setTier( k ); }, snd, dirs, EVENTS, back, place, gone, blackout, cutaway, headlights, director, aim }, ready(); else requestAnimationFrame( t => { prev = t; $( 'play' ).textContent = 'Checking graphics…'; frame( t ); check().then( ready ); } );
+if ( dev ) window.__u = { G, P, get W() { return W; }, get U() { return U; }, get vis() { return vis; }, get ghost() { return ghost; }, get two() { return two; }, get T() { return T; }, seen, A, turnTo, lens, tick, opt, rowNow, rowGoal, fit, begin, setTier: k => { auto = false; setTier( k ); }, snd, dirs, EVENTS, back, place, gone, blackout, cutaway, headlights, director, aim }, ready(); else requestAnimationFrame( t => { prev = t; $( 'play' ).textContent = 'Checking graphics…'; frame( t ); check().then( ready ); } );
