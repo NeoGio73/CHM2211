@@ -2,7 +2,7 @@
 
 Interactive lecture slides, virtual labs and games for a college-level Organic Chemistry II course. Everything runs in a web browser, with nothing to install and no account to create.
 
-**Students:** these labs are linked from the course in Canvas, and that is the best place to open them, because Canvas gives you your own unknown and shows when each one is due.
+**Students:** these labs are linked from the course in D2L, and that is the best place to open them, because D2L gives you your own unknown and shows when each one is due.
 
 ## Lecture slides
 
