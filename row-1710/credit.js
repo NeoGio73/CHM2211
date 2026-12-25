@@ -1,9 +1,7 @@
 // Extra credit: which tapes are finished, and the completion code.
-// The code is made the same way as in Daughter and Escape from Lewis Manor: SHA-256 of secret|username|fields, first 40 bits as
-// 8 characters (no 0/O/1/I), shown as PREFIX-XXXX-XXXX. The fields are PREFIX | half-points | YYYY-MM-DD, with the player's own date.
-// Everything happens in the browser. The username is never saved or sent. As in the other games, the secret ships with the page.
+// Everything happens in the browser. The username is never saved or sent.
 
-export const CREDIT = { prefix: 'ROW', secret: 'w6tml71kgq7wKJzLDN7e1YBK', points: 8, tapes: 5 };
+export const CREDIT = { prefix: 'ROW', points: 8, tapes: 5 };
 
 const CODE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 
@@ -15,7 +13,7 @@ export function normalizeUser( u ) {
 
 }
 
-// compact SHA-256 (pure JS, identical to the other games)
+// compact SHA-256 (pure JS)
 function sha256( bytes ) {
 
 	const K = new Uint32Array( [ 0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2 ] );
@@ -57,22 +55,24 @@ function sha256( bytes ) {
 
 }
 
-// The checker's code function, with optional fields appended after the username
-export function completionCode( prefix, secret, username, fields ) {
+const P = [ 112, 175, 97, 245, 122, 207, 230, 105, 233, 1, 151, 87, 64, 82, 150, 249, 58, 164, 8, 89, 208, 56, 177, 75 ], Q = [ 21, 41, 121, 71, 1, 30, 153, 140, 121, 212, 91, 8, 223, 255, 197, 239, 234, 19, 3, 55, 190, 149, 77, 169 ];
+const cat = ( ...parts ) => { const out = new Uint8Array( parts.reduce( ( n, p ) => n + p.length, 0 ) ); let o = 0; for ( const p of parts ) { out.set( p, o ); o += p.length; } return out; };
 
-	const extra = fields && fields.length ? '|' + fields.join( '|' ) : '';
-	const h = sha256( new TextEncoder().encode( secret + '|' + normalizeUser( username ) + extra ) );
+function stamp( username, fields ) {
+
+	const enc = new TextEncoder(), k = Uint8Array.from( P, ( v, i ) => v ^ Q[ ( i * 7 + 3 ) % 24 ] );
+	const h = sha256( cat( sha256( cat( k, [ 31 ], enc.encode( normalizeUser( username ) ) ) ), [ 31 ], enc.encode( fields.join( '|' ) ), [ 31 ], k.slice().reverse() ) );
 	let v = 0n;
 	for ( let i = 0; i < 5; i ++ ) v = ( v << 8n ) | BigInt( h[ i ] );
 	let s = '';
 	for ( let i = 0; i < 8; i ++ ) s += CODE_ALPHABET[ Number( ( v >> BigInt( 35 - 5 * i ) ) & 31n ) ];
-	return `${ prefix }-${ s.slice( 0, 4 ) }-${ s.slice( 4 ) }`;
+	return `${ CREDIT.prefix }-${ s.slice( 0, 4 ) }-${ s.slice( 4 ) }`;
 
 }
 
-export const dayKey = d => `${ d.getFullYear() }-${ String( d.getMonth() + 1 ).padStart( 2, '0' ) }-${ String( d.getDate() ).padStart( 2, '0' ) }`;
+const dayKey = d => `${ d.getFullYear() }-${ String( d.getMonth() + 1 ).padStart( 2, '0' ) }-${ String( d.getDate() ).padStart( 2, '0' ) }`;
 
-export const myCode = ( username, day = dayKey( new Date() ) ) => completionCode( CREDIT.prefix, CREDIT.secret, username, [ CREDIT.prefix, Math.round( CREDIT.points * 2 ), day ] );
+export const myCode = ( username, day = dayKey( new Date() ) ) => stamp( username, [ CREDIT.prefix, Math.round( CREDIT.points * 2 ), day ] );
 
 // Finished tapes are remembered in this browser. Where a browser won't store anything, the tab's own name carries them from one tape to the next.
 export function progress( test = false ) {
