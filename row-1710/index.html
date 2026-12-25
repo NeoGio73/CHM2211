@@ -140,6 +140,7 @@ canvas#view { position: absolute; inset: 0; width: 100%; height: 100%; display: 
 			<p>Dark, tense, a few jumps, no gore, and nobody dies. A wrong answer rewinds the tape, and when the picture comes back, it is closer.</p>
 			<label class="tog"><input type="checkbox" id="oLights"> Lights-on mode: brighter, less fog, no jumps</label>
 			<label class="tog"><input type="checkbox" id="oCalm"> Reduced motion: no camera sway or tape noise</label>
+			<label class="tog"><input type="checkbox" id="oSynth"> Synthesized sound: the first version, to compare with the recordings</label>
 			<div class="gfx"><span>Graphics</span><div class="tiers" id="tiers" role="group" aria-label="Graphics quality"></div><p id="gfx"></p></div>
 			<button id="play" class="big" disabled>Loading the lot…</button>
 			<p class="note" id="info"><span data-tape="1">About 6 minutes.</span><span data-tape="2" hidden>About 8 minutes. Adds ¹³C NMR and how a molecule breaks in the mass spectrometer.</span><span data-tape="3" hidden>About 8 minutes. Adds a missing molecular ion, D₂O exchange and DEPT-135.</span><span data-tape="4" hidden>About 9 minutes. Adds the nitrogen rule, α cleavage and mirror-image molecules.</span><span data-tape="5" hidden>About 9 minutes. The last tape. You build two isomers from their pieces.</span> Best with headphones and the lights off. The sounds that matter have captions.</p>
@@ -270,6 +271,7 @@ canvas#view { position: absolute; inset: 0; width: 100%; height: 100%; display: 
 			</ul>
 			<p class="note">Benzyl acetate: mass spectrum from <a href="https://github.com/MassBank/MassBank-data/blob/main/Fac_Eng_Univ_Tokyo/MSBNK-Fac_Eng_Univ_Tokyo-JP006899.txt" target="_blank" rel="noopener">MassBank JP006899</a> (University of Tokyo, CC BY-NC-SA), main peaks; ¹H NMR from <a href="https://doi.org/10.3390/molecules21091126" target="_blank" rel="noopener">Park et al., Molecules 2016, 21, 1126</a>. Methyl phenylacetate: SDBS (AIST, Japan), as listed by <a href="https://m.chemicalbook.com/SpectrumEN_101-41-7_1HNMR.htm" target="_blank" rel="noopener">ChemicalBook</a>. Smells: <a href="https://itech.dickinson.edu/chemistry/?p=428" target="_blank" rel="noopener">Dickinson College</a> and <a href="https://m.chemicalbook.com/CASEN_101-41-7.htm" target="_blank" rel="noopener">ChemicalBook</a>.</p>
 			</div>
+			<p class="note">The sound is 112 field recordings, all in the public domain (CC0), cut and layered for this game. The echo of each place was computed from its size and surfaces. <a href="sounds/credits.html" target="_blank" rel="noopener">Who recorded them</a>.</p>
 			<button id="again" class="big">Play the tape again</button>
 			<button id="next" class="quiet">Play Tape 2</button>
 			<button id="stay" class="quiet">Stay and look around</button>

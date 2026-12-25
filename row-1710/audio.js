@@ -1,167 +1,205 @@
-// All sound is synthesized with Web Audio, as in Daughter: no audio files, nothing to license, no loud stingers.
+// Row 1710's sound. Every effect is a field recording in the public domain (CC0), cut and layered for this game: sounds/CREDITS.md
+// lists them all. The echo of each place was computed from its size and surfaces. The first engine, which synthesized everything,
+// is synth.js: a recording that has not arrived yet is played by its synthesized version, and #synth in the address plays the
+// whole tape that way, to compare the two.
 
-export class Sound {
+import { Synth } from './synth.js';
+
+// how many takes there are of each sound, so nothing is heard twice in a row
+const TAKES = { bell: 4, breath_in: 3, breath_out: 4, chalk: 8, chalk_w: 3, click: 2, clink: 4, clunk: 4, creak: 8, cry: 2, drip: 2, drop: 2, fear_in: 4, fear_out: 4, gull: 3, hinge: 2, knock_door: 5, knock_glass: 5, lampoff: 3, lampon: 2, latch: 4, other: 3, palm: 2, pop: 2, reel: 4, relay: 4, scrape: 3, screech: 2, shatter: 3, skitter: 3, slam: 3, slap: 4, slide: 2, snap: 3, splash: 2, squeak: 4, static: 3, step_asph: 10, step_rug: 10, step_tile: 10, step_wood: 10, sting: 2, thump: 4, tick: 2, tube: 4, wheel: 3, whisper: 4, whoosh: 2 };
+// the length of each bed, in seconds: where it loops
+const LOOP = { hiss_loop: 8.1, hum_loop: 6.9, near_loop: 12.0, strain_loop: 5.6, air_loop: 9.3, wind_loop: 10.0, bugs_loop: 7.6, sea_loop: 11.0, room4_loop: 9.3, room5_loop: 9.3, gas_loop: 3.9 };
+// where the firm strokes begin in each stretch of chalk on the board, in seconds
+const CHALK = { chalk_w_1: [ 0.4, 0.75, 1.25, 2.44 ], chalk_w_2: [ 0.2, 0.61, 1.91, 2.29 ], chalk_w_3: [ 0.22, 0.5 ] };
+// what every tape needs, and what each place adds
+const BEDS = [ 'air_loop', 'wind_loop', 'hiss_loop', 'hum_loop', 'near_loop', 'strain_loop' ];
+const COMMON = [ 'click', 'relay', 'breath_in', 'breath_out', 'fear_in', 'fear_out', 'heart', 'static', 'rewind', 'good', 'lampoff', 'blackout', 'lampon', 'flood', 'creak', 'other', 'whisper', 'sting', 'drop', 'skitter', 'whoosh', 'scrape', 'squeak', 'cry', 'drag', 'dawn' ];
+const TAPE = {
+	1: { ir: 'ir_lot', wet: - 17, step: 'step_asph', more: [ 'knock_glass' ] },
+	2: { ir: 'ir_road', wet: - 19, step: 'step_asph', bed: { bugs: 'bugs_loop' }, more: [ 'knock_glass', 'ring', 'snap', 'printer' ] },
+	3: { ir: 'ir_pier', wet: - 19, step: 'step_wood', bed: { sea: 'sea_loop' }, more: [ 'slap', 'drip', 'thump', 'tick', 'splash', 'crash', 'reel', 'turnstile', 'bell', 'horn', 'gull', 'pour' ] },
+	4: { ir: 'ir_hall', wet: - 12, step: 'step_rug', bed: { room: 'room4_loop' }, more: [ 'knock_door', 'latch', 'slam', 'thump', 'ding', 'hinge', 'wheel', 'slide', 'motor', 'tv', 'palm', 'ring' ] },
+	5: { ir: 'ir_lab', wet: - 10, step: 'step_tile', bed: { room: 'room5_loop', jet: 'gas_loop' }, more: [ 'chalk', 'chalk_w', 'tube', 'pop', 'clink', 'clunk', 'slam', 'thump', 'palm', 'snap', 'screech', 'shatter', 'tap' ] }
+};
+// the mix, in decibels. Every sound was rendered through the first engine and through this one, both weighted the way hearing is, and set between the two results:
+// a recording has more in the middle of the range than a synthesized thump does, so matching the meter alone would have made it too loud
+const MIX = {
+	air_loop: - 8, wind_loop: - 8, hiss_loop: - 9, hum_loop: 18.7, near_loop: 6.6, strain_loop: 11.3, bugs_loop: 33.9, sea_loop: 9.2, room4_loop: 1.4, room5_loop: 2.4, gas_loop: 27.6,
+	step_asph: - 3, step_wood: - 6, step_rug: - 13, step_tile: - 4, click: - 7, good: - 9, rewind: - 11, dawn: - 7, static: - 3, breath_in: - 9, breath_out: - 9, fear_in: - 9, fear_out: - 9, heart: - 5,
+	relay: - 6, lampoff: - 6, blackout: - 5.5, lampon: - 18, flood: - 3, tube: - 6,
+	knock_glass: 2, knock_door: 5.5, drag: - 6, palm: - 2, other: 3.5, creak: 3, whisper: - 1, sting: 1.5, drop: 14, skitter: - 12, whoosh: - 12, scrape: 1, cry: - 10.5, squeak: - 15, thump: 10, slam: 6, snap: 14, ring: 20, printer: - 13,
+	slap: 4, drip: - 1, tick: 11.5, splash: 8, crash: - 1, reel: 12, turnstile: 20, bell: 18, horn: - 4, gull: - 14.5, pour: - 9,
+	ding: 1.5, latch: 6, hinge: 3.5, wheel: 6, slide: - 15, motor: 0, tv: 5,
+	chalk: - 6, chalk_w: - 3, screech: - 2, pop: - 2, clink: 0, shatter: 12, tap: 6, clunk: 4.5
+};
+
+const db = x => 10 ** ( x / 20 ), clamp = ( x, a, b ) => Math.min( b, Math.max( a, x ) );
+const files = n => TAKES[ n ] ? Array.from( { length: TAKES[ n ] }, ( _, i ) => `${ n }_${ i + 1 }` ) : [ n ];
+
+export class Sound extends Synth {
+
+	constructor() { super(); this.buf = {}; this.last = {}; this.synth = /synth/.test( location.hash ); }
+
+	// fetch and decode a tape's recordings, before the first tap. all: every tape's, for the tests
+	load( tape = 1, progress, all = false ) {
+
+		if ( this.loading && tape === this.tape ) return this.loading; this.tape = tape; this.loaded = this.bedsIn = false; this.all = all; const O = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+		if ( this.synth || ! O ) { this.synth = true; return this.loading = Promise.resolve(); }
+		const T = TAPE[ tape ] || TAPE[ 1 ], use = all ? Object.values( TAPE ) : [ T ], first = [ ...BEDS ], groups = [];
+		for ( const t of use ) { first.push( ...Object.values( t.bed || {} ), t.ir ); groups.push( t.step ); } groups.push( ...COMMON ); for ( const t of use ) groups.push( ...t.more );
+		const want = a => [ ...new Set( a.flatMap( files ) ) ].filter( f => ! this.buf[ f ] ), A = want( first ), B = want( groups ).filter( f => ! A.includes( f ) ), total = A.length + B.length, dec = this.dec ||= new O( 2, 1, 48000 ); let done = 0; this.missing ||= [];
+		const get = async f => {
+
+			try { const r = await fetch( new URL( `sounds/${ f }.mp3`, import.meta.url ) ); if ( ! r.ok ) throw new Error( r.status ); const a = await r.arrayBuffer(); this.buf[ f ] = await new Promise( ( ok, no ) => { const p = dec.decodeAudioData( a, ok, no ); if ( p?.catch ) p.catch( no ); } ); }
+			catch ( e ) { this.missing.push( f ); }
+			progress?.( ++ done / total );
+
+		};
+		const pool = q => Promise.all( Array.from( { length: 6 }, async () => { while ( q.length ) await get( q.shift() ); } ) );
+		// the beds and the place's echo come first, and are connected as soon as they are in: a slow connection gets its night air before its doors
+		const mine = this.loading = pool( A ).then( () => { if ( this.loading !== mine ) return; this.bedsIn = true; if ( this.ctx ) this.plumb(); return pool( B ); } ).then( () => { if ( this.loading === mine ) this.loaded = true; } ); return mine; // choosing another tape before this one is in starts again
+
+	}
 
 	start( ctx ) {
 
-		if ( this.ctx ) { this.ctx.resume(); return; }
-		const AC = window.AudioContext || window.webkitAudioContext; if ( ! AC && ! ctx ) return;
-		const c = this.ctx = ctx || new AC(), comp = c.createDynamicsCompressor(); comp.threshold.value = - 16; comp.ratio.value = 4;
-		this.out = c.createGain(); this.out.gain.value = 0.9; this.out.connect( comp ).connect( c.destination );
-		this.bed = c.createGain(); this.bed.connect( this.out ); // everything that should fall silent before something happens
-		const mk = brown => { const n = c.sampleRate * 4, b = c.createBuffer( 1, n, c.sampleRate ), d = b.getChannelData( 0 ); let l = 0; for ( let i = 0; i < n; i ++ ) { const w = Math.random() * 2 - 1; if ( brown ) { l = ( l + 0.02 * w ) / 1.02; d[ i ] = l * 3.4; } else d[ i ] = w; } for ( let i = 0; i < 3000; i ++ ) { const t = i / 3000; d[ n - 3000 + i ] = d[ n - 3000 + i ] * ( 1 - t ) + d[ i ] * t; } return b; };
-		this.white = mk( false ); this.brown = mk( true );
-		this.loop( this.brown, 'lowpass', 190, 0.6, 0.24 );              // far-off air
-		this.wind = this.loop( this.white, 'bandpass', 420, 0.8, 0.014 ); // wind across the lot
-		this.hiss = this.loop( this.white, 'highpass', 5200, 0.3, 0.006 ); // tape hiss
-		// ballast buzz: lamps run on 60 Hz mains, so they hum at 120 Hz
-		this.hum = c.createGain(); this.hum.gain.value = 0; const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 620; lp.connect( this.hum ).connect( this.bed );
-		for ( const [ f, g ] of [ [ 120, 0.5 ], [ 240, 0.22 ], [ 360, 0.16 ], [ 480, 0.08 ] ] ) { const o = c.createOscillator(), a = c.createGain(); o.type = f === 120 ? 'sawtooth' : 'sine'; o.frequency.value = f; a.gain.value = g; o.connect( a ).connect( lp ); o.start(); }
-		// the visitor: two low tones that beat against each other as it gets near
-		this.near = c.createGain(); this.near.gain.value = 0; this.near.connect( this.out );
-		for ( const f of [ 46, 47.3, 69.4, 92.9 ] ) { const o = c.createOscillator(), a = c.createGain(); o.frequency.value = f; a.gain.value = f > 60 ? 0.2 : 0.5; o.connect( a ).connect( this.near ); o.start(); }
-		// night insects, for the road. They go quiet when something is near
-		this.bugs = c.createGain(); this.bugs.gain.value = 0; this.bugs.connect( this.bed );
-		for ( const [ f, chirp, trill, pan ] of [ [ 4350, 1.9, 46, - 0.6 ], [ 4720, 2.6, 39, 0.5 ], [ 3900, 1.3, 58, 0.1 ] ] ) {
+		if ( this.ctx ) { this.ctx.resume(); return; } if ( ! this.core( ctx ) ) return; if ( ! this.loading ) this.load( this.tape || 1 ); if ( this.synth ) { this.beds(); return; }
+		const c = this.ctx; for ( const [ n, to ] of [ [ 'hum', this.bed ], [ 'near', this.out ], [ 'bugs', this.bed ], [ 'sea', this.bed ], [ 'room', this.bed ], [ 'strain', this.out ] ] ) this.ctl( n, to );
+		const f = this.strainF = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 300; f.Q.value = 1.2; f.connect( this.strain );
+		// a limiter after the compressor: the loudest moments (the hit, a knock and the drone together) went past full scale and were clipped
+		const lim = c.createDynamicsCompressor(), trim = c.createGain(); lim.threshold.value = - 4; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.001; lim.release.value = 0.09; trim.gain.value = db( - 1.5 ); this.comp.disconnect(); this.comp.connect( lim ).connect( trim ).connect( c.destination );
+		this.wet = c.createGain(); this.wet.gain.value = 0; this.verb = c.createConvolver(); this.verb.normalize = false; this.wet.connect( this.verb ).connect( this.out ); // the place's echo
+		if ( this.bedsIn ) this.plumb(); // otherwise load() does it when they are in
 
-			const o = c.createOscillator(), a = c.createGain(), b = c.createGain(), l = c.createOscillator(), la = c.createGain(), m = c.createOscillator(), ma = c.createGain(), p = c.createStereoPanner?.() || c.createGain();
-			o.frequency.value = f; l.frequency.value = trill; la.gain.value = 0.5; a.gain.value = 0.5; l.connect( la ).connect( a.gain ); m.frequency.value = chirp; ma.gain.value = 0.5; b.gain.value = 0.35; m.connect( ma ).connect( b.gain ); if ( p.pan ) p.pan.value = pan; o.connect( a ).connect( b ).connect( p ).connect( this.bugs ); o.start(); l.start(); m.start();
+	}
+
+	// connect the recorded beds to the levels the game sets. If one of them never arrived, the synthesized beds take over, all together
+	plumb() {
+
+		if ( this.done || ! this.ctx || this.synth ) return; this.done = true; const c = this.ctx, T = TAPE[ this.tape ] || TAPE[ 1 ], bed = { ...( this.all ? { bugs: 'bugs_loop', sea: 'sea_loop', room: 'room4_loop', jet: 'gas_loop' } : T.bed ) }, gas = bed.jet; delete bed.jet;
+		if ( [ ...BEDS, ...Object.values( bed ) ].some( n => ! this.buf[ n ] ) ) this.beds(); // this also covers a burner: gas() synthesizes its own
+		else {
+
+			this.run( 'air_loop', this.bed ); this.wind = this.run( 'wind_loop', this.bed ); this.hiss = this.run( 'hiss_loop', this.bed ); this.run( 'hum_loop', this.hum ); this.run( 'near_loop', this.near );
+			for ( const [ k, n ] of Object.entries( bed ) ) this.run( n, this[ k ] );
+			this.run( 'strain_loop', this.strainF );
+			if ( gas && this.buf[ gas ] && ! this.jet ) { this.ctl( 'jet', this.out ); this.run( gas, this.jet ); const a = c.createGain(); a.gain.value = 0.5; this.jet.connect( a ).connect( this.wet ); this.burner = true; }
 
 		}
-		// surf, for the pier: two swells that never quite line up. It stops when something is near
-		this.sea = c.createGain(); this.sea.gain.value = 0; this.sea.connect( this.bed );
-		for ( const [ buf, f, q, g, rate, pan ] of [ [ this.brown, 300, 0.5, 0.9, 0.105, - 0.35 ], [ this.white, 780, 0.6, 0.075, 0.083, 0.4 ], [ this.white, 2600, 0.5, 0.022, 0.105, 0 ] ] ) {
+		this.echoing = this.echo( T );
 
-			const n = c.createBufferSource(), b = c.createBiquadFilter(), a = c.createGain(), l = c.createOscillator(), la = c.createGain(), p = c.createStereoPanner?.() || c.createGain(); n.buffer = buf; n.loop = true; b.type = 'bandpass'; b.frequency.value = f; b.Q.value = q; a.gain.value = g * 0.55; l.frequency.value = rate; la.gain.value = g * 0.45; l.connect( la ).connect( a.gain ); if ( p.pan ) p.pan.value = pan; n.connect( b ).connect( a ).connect( p ).connect( this.sea ); n.start( 0, Math.random() * 3 ); l.start();
+	}
+	settle() { return this.echoing || Promise.resolve(); }
 
-		}
-		// the hallway: a ventilator somewhere, and a drink machine's compressor
-		this.room = c.createGain(); this.room.gain.value = 0; this.room.connect( this.bed ); { const n = c.createBufferSource(), b = c.createBiquadFilter(), a = c.createGain(); n.buffer = this.brown; n.loop = true; b.type = 'bandpass'; b.frequency.value = 210; b.Q.value = 0.7; a.gain.value = 0.34; n.connect( b ).connect( a ).connect( this.room ); n.start(); for ( const [ f, g ] of [ [ 58.6, 0.05 ], [ 117.4, 0.030 ], [ 119.1, 0.022 ], [ 236, 0.008 ] ] ) { const o = c.createOscillator(), v = c.createGain(); o.frequency.value = f; v.gain.value = g; o.connect( v ).connect( this.room ); o.start(); } }
-		// a rising strain while you hold the frame on it
-		this.strain = c.createGain(); this.strain.gain.value = 0; const sf = this.strainF = c.createBiquadFilter(); sf.type = 'lowpass'; sf.frequency.value = 300; sf.Q.value = 3; sf.connect( this.strain ).connect( this.out );
-		for ( const f of [ 110, 116.5, 164.8, 174.6, 233.1 ] ) { const o = c.createOscillator(), a = c.createGain(), l = c.createOscillator(), lg = c.createGain(); o.type = 'sawtooth'; o.frequency.value = f; l.frequency.value = 0.3 + f % 7 / 10; lg.gain.value = 2.2; l.connect( lg ).connect( o.frequency ); a.gain.value = 0.16; o.connect( a ).connect( sf ); o.start(); l.start(); }
+	// a bed: a recording that loops for as long as the tape runs
+	run( n, to ) { const c = this.ctx, s = c.createBufferSource(), a = c.createGain(); s.buffer = this.buf[ n ]; s.loop = true; s.loopStart = 0.12; s.loopEnd = 0.12 + LOOP[ n ]; a.gain.value = db( MIX[ n ] || 0 ); s.connect( a ).connect( to ); s.start( 0, 0.12 + Math.random() * LOOP[ n ] * 0.8 ); return a; }
+
+	// the echo of the place. The convolver wants the response at the context's own rate, and its level is set from the response's energy, so every place sits where TAPE says
+	async echo( T ) {
+
+		let b = this.buf[ T.ir ]; const c = this.ctx; if ( ! b ) return;
+		if ( b.sampleRate !== c.sampleRate ) { const O = window.OfflineAudioContext || window.webkitOfflineAudioContext, o = new O( 2, Math.ceil( b.duration * c.sampleRate ), c.sampleRate ), s = o.createBufferSource(); s.buffer = b; s.connect( o.destination ); s.start(); b = await new Promise( ok => { o.oncomplete = e => ok( e.renderedBuffer ); const p = o.startRendering(); if ( p?.catch ) p.catch( () => ok( null ) ); } ); if ( ! b ) return; }
+		let e = 0; for ( let ch = 0; ch < b.numberOfChannels; ch ++ ) { const d = b.getChannelData( ch ); for ( let i = 0; i < d.length; i ++ ) e += d[ i ] * d[ i ]; } e /= b.numberOfChannels;
+		try { this.verb.buffer = b; this.wet.gain.value = db( T.wet ) / Math.sqrt( e || 1 ); } catch ( err ) { this.wet.gain.value = 0; }
 
 	}
 
-	// a place around your head: x right, y up, z behind, in metres
-	at( r ) { if ( this.flip ) r = [ - r[ 0 ], r[ 1 ], r[ 2 ] ]; const c = this.ctx, p = c.createPanner(); Object.assign( p, { panningModel: 'HRTF', distanceModel: 'inverse', refDistance: 1.6, rolloffFactor: 1 } ); if ( p.positionX ) { p.positionX.value = r[ 0 ]; p.positionY.value = r[ 1 ]; p.positionZ.value = r[ 2 ]; } else p.setPosition( ...r ); p.connect( this.out ); return p; }
-	hush( on, t = 0.06 ) { this.to( this.bed, on ? 0.02 : 1, on ? t : 1.2 ); }
-	pull( k ) { if ( ! this.ctx ) return; this.to( this.strain, 0.15 * k * k, 0.12 ); this.strainF.frequency.setTargetAtTime( 260 + 1500 * k * k, this.ctx.currentTime, 0.12 ); }
+	has( n ) { return ! this.synth && !! this.ctx && files( n ).some( f => this.buf[ f ] ); }
+	take( n ) { const have = files( n ).filter( f => this.buf[ f ] ); if ( ! have.length ) return null; let f; do f = have[ Math.random() * have.length | 0 ]; while ( have.length > 1 && f === this.last[ n ] ); this.last[ n ] = f; return this.buf[ f ]; }
 
-	loop( buf, type, f, q, g ) { const c = this.ctx, s = c.createBufferSource(), b = c.createBiquadFilter(), a = c.createGain(); s.buffer = buf; s.loop = true; b.type = type; b.frequency.value = f; b.Q.value = q; a.gain.value = g; s.connect( b ).connect( a ).connect( this.bed ); s.start(); return a; }
-	to( node, v, t = 0.4 ) { if ( this.ctx && node ) node.gain.setTargetAtTime( v, this.ctx.currentTime, t ); }
-	level( v, t = 0.4 ) { this.to( this.out, v, t ); }
+	// play one recording. r: a place around your head, in metres. pan and sweep: left to right. g: gain. rate: tape speed. at: seconds from now. off and dur: which part.
+	// fi and fo: fades. lp: a low-pass, for things that are far off or soft. wet: how much of it goes to the place's echo
+	play( n, o = {} ) {
 
-	// loudness trims, set by rendering each sound and measuring it
-	k( name, f ) { const was = this.trim; this.trim = ( { breath: 3.4, skitter: 6, drop: 6, static: 2.6, relay: 5, knock: 3.0, drag: 0.9, flood: 2.4, lampOff: 1.6, whisper: 1.8, creak: 1.7, scrape: 1.6, cry: 2.6, other: 1.5, sting: 1.35, step: 6, ring: 6.5, snap: 8, printer: 9, slap: 3, drip: 5, thump: 2, tick: 11, splash: 1.5, crash: 1, reel: 18, turnstile: 5, bell: 2.4, horn: 1, gull: 1.4, pour: 1.7, ding: 2.6, latch: 2.4, hinge: 6, rug: 1, chalk: 3.4, screech: 4, pop: 1.8, tube: 6, clink: 1.8, shatter: 8, tap: 1.1, clunk: 2 } )[ name ] || 1; f(); this.trim = was; }
-
-	burst( { buf = this.white, type = 'bandpass', f = 600, f2 = f, q = 1, g = 0.2, a = 0.005, d = 0.2, pan = 0, at = 0, to } ) {
-
-		const c = this.ctx; if ( ! c ) return; const t = c.currentTime + at, s = c.createBufferSource(), b = c.createBiquadFilter(), v = c.createGain(), p = to || c.createStereoPanner?.() || c.createGain();
-		s.buffer = buf; b.type = type; b.Q.value = q; b.frequency.setValueAtTime( f, t ); b.frequency.exponentialRampToValueAtTime( f2, t + a + d ); v.gain.setValueAtTime( 0, t ); v.gain.linearRampToValueAtTime( g * ( this.trim || 1 ), t + a ); v.gain.exponentialRampToValueAtTime( 0.0004, t + a + d ); if ( p.pan && ! to ) p.pan.value = pan;
-		s.connect( b ).connect( v ).connect( p ); if ( ! to ) p.connect( this.out ); s.start( t, Math.random() * 3 ); s.stop( t + a + d + 0.05 );
-
-	}
-
-	tone( { f = 100, f2 = f, g = 0.2, a = 0.005, d = 0.3, type = 'sine', pan = 0, at = 0, to } ) {
-
-		const c = this.ctx; if ( ! c ) return; const t = c.currentTime + at, o = c.createOscillator(), v = c.createGain(), p = to || c.createStereoPanner?.() || c.createGain();
-		o.type = type; o.frequency.setValueAtTime( f, t ); o.frequency.exponentialRampToValueAtTime( f2, t + a + d ); v.gain.setValueAtTime( 0, t ); v.gain.linearRampToValueAtTime( g * ( this.trim || 1 ), t + a ); v.gain.exponentialRampToValueAtTime( 0.0004, t + a + d ); if ( p.pan && ! to ) p.pan.value = pan;
-		o.connect( v ).connect( p ); if ( ! to ) p.connect( this.out ); o.start( t ); o.stop( t + a + d + 0.05 );
+		const c = this.ctx, b = this.take( n ); if ( ! c || ! b ) return null;
+		const t = c.currentTime + 0.005 + ( o.at || 0 ), s = c.createBufferSource(), v = c.createGain(), rate = o.rate || 1, off = typeof o.off === 'function' ? o.off( this.last[ n ], b ) : o.off || 0, full = ( b.duration - off ) / rate, len = Math.min( o.dur ?? full, full ), g = ( o.g ?? 1 ) * db( MIX[ n ] || 0 ), fi = o.fi || 0, fo = Math.min( o.fo ?? 0.08, len * 0.5 );
+		s.buffer = b; s.playbackRate.value = rate; v.gain.setValueAtTime( fi ? 0 : g, t ); if ( fi ) v.gain.linearRampToValueAtTime( g, t + Math.min( fi, len * 0.5 ) );
+		if ( len < full - 0.01 ) { v.gain.setValueAtTime( g, t + len - fo ); v.gain.linearRampToValueAtTime( 0, t + len ); }
+		let from = s; if ( o.lp ) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = o.lp; f.Q.value = 0.5; s.connect( f ); from = f; } from.connect( v );
+		let far = 1;
+		if ( o.r ) { v.connect( this.at( o.r ) ); far = Math.sqrt( 1.6 / Math.max( 1.6, Math.hypot( ...o.r ) ) ); } // the echo falls away more slowly than the sound itself
+		else if ( ( o.pan || o.sweep != null ) && c.createStereoPanner ) { const p = c.createStereoPanner(); p.pan.setValueAtTime( o.pan || 0, t ); if ( o.sweep != null ) p.pan.linearRampToValueAtTime( o.sweep, t + len ); v.connect( p ).connect( this.out ); }
+		else v.connect( this.out );
+		const w = ( o.wet ?? 1 ) * far; if ( w && this.wet ) { const a = c.createGain(); a.gain.value = w; v.connect( a ).connect( this.wet ); }
+		s.start( t, off ); if ( len < full - 0.01 ) s.stop( t + len + 0.03 ); return s;
 
 	}
 
-	step( far = false ) { if ( this.tile ) { const g = far ? 0.10 : 0.24; this.tone( { f: 210 + Math.random() * 40, f2: 120, g: g * 0.5, a: 0.001, d: 0.05 } ); this.burst( { f: 1500 + Math.random() * 500, q: 1.2, g: g * 0.55, a: 0.001, d: 0.035 } ); this.burst( { f: 640, q: 1, g: g * 0.5, a: 0.002, d: 0.09 } ); return; } if ( this.rug ) { const g = far ? 0.06 : 0.12; this.burst( { buf: this.brown, type: 'lowpass', f: 210 + Math.random() * 60, g: g * 2.0, a: 0.006, d: 0.11 } ); this.burst( { f: 1100, q: 0.6, g: g * 0.10, a: 0.02, d: 0.10 } ); return; } if ( this.wood ) { const g = far ? 0.05 : 0.12; this.tone( { f: 150 + Math.random() * 30, f2: 82, g: g * 0.8, a: 0.003, d: 0.10 } ); this.burst( { f: 420 + Math.random() * 160, q: 1.6, g: g * 0.8, a: 0.002, d: 0.08 } ); return; } const g = far ? 0.045 : 0.11; this.burst( { f: 380 + Math.random() * 200, g, d: 0.13 } ); this.burst( { type: 'highpass', f: 2600, g: g * 0.22, a: 0.02, d: 0.16 } ); }
-	lampOff( near = 1, sharp = false ) { const g = 0.05 + 0.13 * near; this.burst( { type: 'highpass', f: 2000, g: g * 0.5, a: 0.001, d: 0.03 } ); this.tone( { f: 120, f2: 38, g: g * 0.8, d: sharp ? 0.7 : 1.7, type: 'triangle' } ); if ( sharp ) this.tone( { f: 62, f2: 40, g: 0.30, d: 0.5 } ); }
-	lampOn() { this.burst( { type: 'highpass', f: 2400, g: 0.03, a: 0.001, d: 0.04 } ); this.tone( { f: 90, f2: 120, g: 0.035, a: 0.2, d: 0.6, type: 'triangle' } ); }
-	flood() { this.burst( { buf: this.brown, type: 'lowpass', f: 900, g: 0.6, a: 0.002, d: 0.25 } ); this.tone( { f: 70, f2: 45, g: 0.3, d: 0.5 } ); this.tone( { f: 120, g: 0.05, a: 0.4, d: 3.5, type: 'sawtooth' } ); }
-	knock( force = 1, pan = 0 ) { this.tone( { f: 128, f2: 74, g: 0.42 * force, d: 0.16, pan } ); this.burst( { f: 900, q: 2.2, g: 0.16 * force, a: 0.001, d: 0.07, pan } ); this.burst( { f: 2900, q: 7, g: 0.07 * force, a: 0.004, d: 0.32, pan, at: 0.012 } ); }
-	drag( pan = 0 ) { this.tone( { f: 84, f2: 58, g: 0.34, a: 0.12, d: 1.3, pan } ); this.burst( { buf: this.brown, type: 'lowpass', f: 420, g: 0.5, a: 0.2, d: 1.2, pan } ); }
-	click() { this.burst( { type: 'highpass', f: 1800, g: 0.07, a: 0.001, d: 0.03 } ); }
-	good() { [ 440, 660 ].forEach( ( f, i ) => this.tone( { f, g: 0.05, a: 0.02, d: 0.6, at: i * 0.1 } ) ); }
-	rewind( s = 1.6 ) { this.burst( { f: 900, f2: 3400, q: 3, g: 0.14, a: 0.15, d: s } ); this.tone( { f: 210, f2: 640, g: 0.05, a: 0.15, d: s, type: 'sawtooth' } ); this.click(); }
-	dawn() { [ 146.8, 220, 293.7, 370, 440 ].forEach( ( f, i ) => this.tone( { f, g: 0.045, a: 2.2 + i * 0.5, d: 9, at: i * 0.7 } ) ); }
+	// ---------- the camcorder, and you ----------
 
-	// ---------- the frightening ones ----------
-
+	step( far = false ) { const n = this.tile ? 'step_tile' : this.rug ? 'step_rug' : this.wood ? 'step_wood' : 'step_asph'; if ( ! this.has( n ) ) return super.step( far ); this.play( n, { g: ( far ? 0.42 : 1 ) * ( 0.85 + Math.random() * 0.3 ), rate: 0.95 + Math.random() * 0.1, lp: far ? 2400 : 0, wet: far ? 1.6 : 1 } ); }
+	click() { if ( ! this.has( 'click' ) ) return super.click(); this.play( 'click', { wet: 0 } ); }
+	good() { if ( ! this.has( 'good' ) ) return super.good(); this.play( 'good', { wet: 0 } ); }
+	rewind( s = 1.6 ) { if ( ! this.has( 'rewind' ) ) return super.rewind( s ); this.play( 'rewind', { dur: s + 0.15, fo: 0.12, wet: 0 } ); }
+	dawn() { if ( ! this.has( 'dawn' ) ) return super.dawn(); this.play( 'dawn', { wet: 0 } ); }
+	static( s = 0.25, g = 0.10 ) { if ( ! this.has( 'static' ) ) return super.static( s, g ); this.play( 'static', { g: g / 0.10, off: Math.random() * 0.3, dur: s + 0.05, fo: 0.04, wet: 0 } ); }
 	// your own breath on the camcorder's microphone; f is fear, 0 to 1
-	breath( f, len ) { const g = 0.012 + 0.055 * f; this.burst( { f: 1150, f2: 1700, q: 1.3, g, a: len * 0.30, d: len * 0.10 } ); this.burst( { f: 950, f2: 420, q: 1.1, g: g * 1.25, a: len * 0.10, d: len * 0.38, at: len * 0.47 } ); }
-	heart( f ) { this.tone( { f: 62, f2: 44, g: 0.34 * f, a: 0.012, d: 0.13 } ); this.tone( { f: 54, f2: 40, g: 0.24 * f, a: 0.012, d: 0.15, at: 0.19 } ); }
-	// something else breathing, low and wet, at a place around your head
-	other( r, g = 0.5 ) { if ( ! this.ctx ) return; const to = this.at( r ); this.burst( { buf: this.brown, type: 'bandpass', f: 260, f2: 520, q: 2.4, g: g * 2.2, a: 0.7, d: 0.25, to } ); this.burst( { f: 480, f2: 190, q: 2.2, g: g * 0.5, a: 0.12, d: 1.3, at: 1.15, to } ); this.tone( { f: 47, f2: 36, g: g * 0.5, a: 0.2, d: 1.1, type: 'triangle', at: 1.1, to } ); }
-	// a joint turning: stick and slip through a resonance that sags
-	creak( r, g = 0.4, pitch = 1 ) {
+	breath( f, len ) { const k = f > 0.45 ? 'fear' : 'breath'; if ( ! this.has( k + '_in' ) || ! this.has( k + '_out' ) ) return super.breath( f, len ); const g = 0.35 + 0.65 * f; this.play( k + '_in', { g, wet: 0 } ); this.play( k + '_out', { g, at: len * 0.47, wet: 0 } ); }
+	heart( f ) { if ( ! this.has( 'heart' ) ) return super.heart( f ); this.play( 'heart', { g: f, wet: 0 } ); }
 
-		const c = this.ctx; if ( ! c ) return; const to = this.at( r ), t = c.currentTime + 0.01, d = 0.5 + Math.random() * 0.5, o = c.createOscillator(), v = c.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime( 38 * pitch, t ); o.frequency.linearRampToValueAtTime( 17 * pitch, t + d * 0.6 ); o.frequency.linearRampToValueAtTime( 29 * pitch, t + d );
-		v.gain.setValueAtTime( 0, t ); g *= this.trim || 1; v.gain.linearRampToValueAtTime( g, t + 0.06 ); v.gain.setValueAtTime( g * 0.8, t + d * 0.75 ); v.gain.linearRampToValueAtTime( 0, t + d );
-		for ( const [ f, q ] of [ [ 780, 9 ], [ 1630, 7 ], [ 310, 5 ] ] ) { const b = c.createBiquadFilter(); b.type = 'bandpass'; b.Q.value = q; b.frequency.setValueAtTime( f * pitch, t ); b.frequency.exponentialRampToValueAtTime( f * pitch * 0.68, t + d ); o.connect( b ).connect( v ); } v.connect( to ); o.start( t ); o.stop( t + d + 0.05 );
+	// ---------- lamps ----------
 
-	}
-	// speech with the words taken out: noise shaped by the resonances of a throat
-	whisper( r, n = 6, g = 0.5 ) { if ( ! this.ctx ) return; const to = this.at( r ), F = [ [ 730, 1090 ], [ 530, 1840 ], [ 390, 1990 ], [ 570, 840 ], [ 440, 1020 ], [ 300, 870 ] ]; let at = 0; for ( let i = 0; i < n; i ++ ) { const [ a, b ] = F[ Math.random() * F.length | 0 ], d = 0.09 + Math.random() * 0.13; if ( Math.random() < 0.5 ) this.burst( { type: 'highpass', f: 5200, g: g * 0.10, a: 0.03, d: 0.06, at, to } ); this.burst( { f: a, q: 7, g: g * 0.9, a: d * 0.4, d, at: at + 0.04, to } ); this.burst( { f: b, q: 9, g: g * 0.7, a: d * 0.4, d, at: at + 0.04, to } ); at += d + 0.07 + ( Math.random() < 0.2 ? 0.2 : 0 ); } }
-	// the hit when it is suddenly there: a deep drop, a crushed chord, a rush of air
-	sting( k = 1 ) {
+	relay( pan = 0 ) { if ( ! this.has( 'relay' ) ) return super.relay( pan ); this.play( 'relay', { pan } ); }
+	lampOff( near = 1, sharp = false ) { const n = sharp ? 'blackout' : 'lampoff'; if ( ! this.has( n ) ) return super.lampOff( near, sharp ); this.play( n, { g: ( 0.05 + 0.13 * near ) / 0.18, lp: near < 0.6 ? 3200 : 0, wet: near < 0.6 ? 1.5 : 1 } ); }
+	lampOn() { if ( ! this.has( 'lampon' ) ) return super.lampOn(); this.play( 'lampon' ); }
+	flood() { if ( ! this.has( 'flood' ) ) return super.flood(); this.play( 'flood', { wet: 1.3 } ); }
+	tube( near = 1 ) { if ( ! this.has( 'tube' ) ) return super.tube( near ); this.play( 'tube', { g: near } ); }
 
-		if ( ! this.ctx ) return; this.tone( { f: 92, f2: 26, g: 0.62 * k, a: 0.004, d: 1.9 } ); this.tone( { f: 46, f2: 31, g: 0.4 * k, a: 0.004, d: 2.4, type: 'triangle' } );
-		for ( const f of [ 233, 247, 311, 330, 466, 494, 699 ] ) this.tone( { f, f2: f * 0.93, g: 0.050 * k, a: 0.006, d: 1.5, type: 'sawtooth', pan: f % 5 / 2.5 - 0.8 } );
-		this.burst( { f: 3200, f2: 500, q: 0.7, g: 0.26 * k, a: 0.003, d: 0.7 } ); this.burst( { buf: this.brown, type: 'lowpass', f: 220, g: 0.9 * k, a: 0.004, d: 1.1 } );
+	// ---------- it ----------
 
-	}
-	static( s = 0.25, g = 0.10 ) { this.burst( { type: 'highpass', f: 900, g, a: 0.004, d: s } ); this.burst( { f: 2400, q: 2, g: g * 0.7, a: 0.004, d: s * 0.7 } ); this.click(); }
-	drop( r ) { if ( ! this.ctx ) return; const to = this.at( r ); this.burst( { buf: this.brown, type: 'lowpass', f: 300, g: 1.3, a: 0.004, d: 0.3, to } ); this.burst( { f: 1500, q: 3, g: 0.2, a: 0.002, d: 0.12, to } ); }
-	skitter( pan0, pan1, s = 1.1 ) { const n = Math.round( s * 17 ); for ( let i = 0; i < n; i ++ ) { const k = i / n; this.burst( { f: 1300 + Math.random() * 1500, q: 4, g: 0.05 + 0.05 * Math.sin( k * Math.PI ), a: 0.001, d: 0.028, pan: pan0 + ( pan1 - pan0 ) * k, at: k * s + Math.random() * 0.02 } ); } }
-	whoosh( s = 1.5 ) { this.burst( { f: 170, f2: 900, q: 0.8, g: 0.22, a: s * 0.62, d: s * 0.45 } ); this.tone( { f: 38, f2: 62, g: 0.24, a: s * 0.6, d: s * 0.5 } ); }
-	scrape( r, s = 1.8 ) { if ( ! this.ctx ) return; const to = this.at( r ); for ( let i = 0; i < s * 9; i ++ ) this.burst( { f: 900 + Math.random() * 900, f2: 700, q: 5, g: 0.34 + Math.random() * 0.3, a: 0.012, d: 0.10, at: i / 9 + Math.random() * 0.04, to } ); this.burst( { buf: this.brown, type: 'bandpass', f: 240, q: 1.4, g: 1.2, a: 0.1, d: s, to } ); }
-	cry( pan = 0 ) { for ( const [ f, k ] of [ [ 640, 1 ], [ 655, 0.8 ], [ 1290, 0.35 ] ] ) this.tone( { f, f2: f * 0.56, g: 0.020 * k, a: 0.35, d: 2.6, type: 'sawtooth', pan } ); this.burst( { f: 1500, f2: 600, q: 6, g: 0.03, a: 0.4, d: 2.2, pan } ); }
-	squeak( pan = 0 ) { for ( let i = 0; i < 3; i ++ ) this.tone( { f: 1180 + i * 140, f2: 1520 - i * 90, g: 0.022, a: 0.05, d: 0.13, type: 'triangle', pan, at: i * 0.19 } ); } // a fingertip on wet glass
-	// an old pay phone: two gongs, struck about 20 times a second
-	ring( r, g = 0.6, d = 1.4, at = 0 ) {
+	knock( force = 1, pan = 0 ) { const n = this.rug ? 'knock_door' : 'knock_glass'; if ( ! this.has( n ) ) return super.knock( force, pan ); this.play( n, { g: force, pan, lp: force < 0.5 ? 2200 : 0, rate: force > 1.2 ? 0.96 : 1 } ); }
+	drag( pan = 0 ) { if ( ! this.has( 'drag' ) ) return super.drag( pan ); this.play( 'drag', { pan } ); }
+	palm() { if ( ! this.has( 'palm' ) ) return super.palm(); this.play( 'palm' ); }
+	other( r, g = 0.5 ) { if ( ! this.has( 'other' ) ) return super.other( r, g ); this.play( 'other', { r, g: g / 0.8 } ); }
+	creak( r, g = 0.4, pitch = 1 ) { if ( ! this.has( 'creak' ) ) return super.creak( r, g, pitch ); this.play( 'creak', { r, g: g / 0.6, rate: clamp( pitch, 0.6, 1.5 ) } ); }
+	whisper( r, n = 6, g = 0.5 ) { if ( ! this.has( 'whisper' ) ) return super.whisper( r, n, g ); const d = n * 0.16 + 0.15; this.play( 'whisper', { r, g: g / 0.75, dur: Math.min( d, 1.3 ), fi: 0.03, fo: 0.12 } ); if ( d > 1.45 ) this.play( 'whisper', { r, g: g / 0.75, at: 1.15, dur: d - 1.15, fi: 0.08, fo: 0.12 } ); }
+	sting( k = 1 ) { if ( ! this.has( 'sting' ) ) return super.sting( k ); this.play( 'sting', { g: k, wet: 0.6 } ); }
+	drop( r ) { if ( ! this.has( 'drop' ) ) return super.drop( r ); this.play( 'drop', { r } ); }
+	skitter( pan0, pan1, s = 1.1 ) { if ( ! this.has( 'skitter' ) ) return super.skitter( pan0, pan1, s ); this.play( 'skitter', { pan: pan0, sweep: pan1, rate: clamp( 1.5 / s, 0.8, 1.4 ), dur: s + 0.2, fo: 0.15 } ); }
+	whoosh( s = 1.5 ) { if ( ! this.has( 'whoosh' ) ) return super.whoosh( s ); this.play( 'whoosh', { rate: clamp( 1.8 / s, 0.75, 1.5 ), wet: 0.5 } ); }
+	scrape( r, s = 1.8 ) { if ( ! this.has( 'scrape' ) ) return super.scrape( r, s ); this.play( 'scrape', { r, dur: s + 0.2, fo: 0.2 } ); }
+	cry( pan = 0 ) { if ( ! this.has( 'cry' ) ) return super.cry( pan ); this.play( 'cry', { pan, lp: 5000, wet: 2 } ); }
+	squeak( pan = 0 ) { if ( ! this.has( 'squeak' ) ) return super.squeak( pan ); this.play( 'squeak', { pan } ); }
+	thump( r ) { if ( ! this.has( 'thump' ) ) return super.thump( r ); this.play( 'thump', { r } ); }
+	slam( r, k = 1 ) { if ( ! this.has( 'slam' ) ) return super.slam( r, k ); this.play( 'slam', { r, g: k, wet: 1.3 } ); }
+	snap( r ) { if ( ! this.has( 'snap' ) ) return super.snap( r ); this.play( 'snap', { r } ); }
+	ring( r, g = 0.6, d = 1.4, at = 0 ) { if ( ! this.has( 'ring' ) ) return super.ring( r, g, d, at ); this.play( 'ring', { r, g: g / 0.9, at, dur: d + 0.55, fo: 0.5 } ); }
+	printer() { if ( ! this.has( 'printer' ) ) return super.printer(); this.play( 'printer', { wet: 0.6 } ); }
 
-		const c = this.ctx; if ( ! c ) return; const to = this.at( r ), t = c.currentTime + 0.01 + at, v = c.createGain(), am = c.createGain(), l = c.createOscillator(), la = c.createGain(); g *= this.trim || 1;
-		am.gain.value = 0.62; l.type = 'square'; l.frequency.value = 20; la.gain.value = 0.38; l.connect( la ).connect( am.gain ); v.gain.setValueAtTime( 0, t ); v.gain.linearRampToValueAtTime( g, t + 0.012 ); v.gain.setValueAtTime( g, t + d ); v.gain.exponentialRampToValueAtTime( 0.0004, t + d + 0.7 );
-		for ( const [ f, k ] of [ [ 1046, 0.30 ], [ 1322, 0.26 ], [ 2690, 0.10 ], [ 3405, 0.07 ], [ 523, 0.06 ] ] ) { const o = c.createOscillator(), a = c.createGain(); o.frequency.value = f; a.gain.value = k; o.connect( a ).connect( am ); o.start( t ); o.stop( t + d + 0.8 ); } am.connect( v ).connect( to ); l.start( t ); l.stop( t + d + 0.8 );
-
-	}
 	// ---------- the pier ----------
 
-	slap( r, k = 1 ) { if ( ! this.ctx ) return; const to = this.at( r ); this.burst( { f: 720 + Math.random() * 260, f2: 330, q: 0.9, g: 0.55 * k, a: 0.002, d: 0.075, to } ); this.burst( { type: 'highpass', f: 3000, g: 0.15 * k, a: 0.004, d: 0.06, at: 0.01, to } ); this.tone( { f: 120, f2: 70, g: 0.32 * k, a: 0.002, d: 0.09, to } ); }
-	drip() { this.tone( { f: 900, f2: 1700, g: 0.10, a: 0.002, d: 0.05 } ); this.burst( { f: 2600, q: 3, g: 0.12, a: 0.001, d: 0.03 } ); }
-	thump( r ) { if ( ! this.ctx ) return; const to = this.at( r ); this.tone( { f: 74, f2: 34, g: 0.9, a: 0.004, d: 0.34, to } ); this.burst( { buf: this.brown, type: 'lowpass', f: 260, g: 1.4, a: 0.004, d: 0.22, to } ); }
-	tick( r ) { if ( ! this.ctx ) return; const to = this.at( r ); this.tone( { f: 1240, f2: 1180, g: 0.10, a: 0.001, d: 0.16, to } ); this.tone( { f: 2230, g: 0.05, a: 0.001, d: 0.10, to } ); this.burst( { f: 900, q: 3, g: 0.22, a: 0.001, d: 0.03, to } ); }
-	splash( r, k = 1 ) { if ( ! this.ctx ) return; const to = this.at( r ); this.burst( { buf: this.brown, type: 'lowpass', f: 700, f2: 220, g: 2.0 * k, a: 0.012, d: 0.4, to } ); this.burst( { f: 1500, f2: 3400, q: 0.6, g: 0.5 * k, a: 0.05, d: 0.9, at: 0.05, to } ); }
-	crash() { this.tone( { f: 58, f2: 30, g: 0.55, a: 0.03, d: 1.3 } ); this.burst( { buf: this.brown, type: 'lowpass', f: 420, f2: 160, g: 1.5, a: 0.10, d: 1.7 } ); this.burst( { f: 900, f2: 2900, q: 0.5, g: 0.34, a: 0.40, d: 2.4, at: 0.12 } ); this.burst( { type: 'highpass', f: 3800, g: 0.07, a: 0.8, d: 2.6, at: 0.3 } ); }
-	reel( r, s = 0.8 ) { if ( ! this.ctx ) return; const to = this.at( r ), n = Math.round( s * 62 ); for ( let i = 0; i < n; i ++ ) this.burst( { f: 3100 + 700 * Math.sin( i / n * 3.14 ), q: 7, g: 0.42, a: 0.001, d: 0.010, at: i / n * s, to } ); }
-	turnstile( r ) { if ( ! this.ctx ) return; const to = this.at( r ); for ( let i = 0; i < 9; i ++ ) this.burst( { f: 1500, q: 4, g: 0.5, a: 0.001, d: 0.03, at: i * ( 0.10 + i * 0.008 ), to } ); this.tone( { f: 210, f2: 90, g: 0.9, a: 0.002, d: 0.22, at: 1.35, to } ); this.burst( { f: 620, q: 2, g: 1.0, a: 0.001, d: 0.10, at: 1.35, to } ); }
-	bell( r, k = 1 ) { if ( ! this.ctx ) return; const to = this.at( r ); for ( const [ m, g, d ] of [ [ 1, 1, 3.6 ], [ 2.02, 0.55, 2.4 ], [ 2.74, 0.42, 1.8 ], [ 4.1, 0.2, 1.0 ], [ 0.5, 0.35, 3.8 ] ] ) this.tone( { f: 412 * m, g: 0.5 * g * k, a: 0.003, d, to } ); this.burst( { f: 1800, q: 1.5, g: 0.25 * k, a: 0.001, d: 0.04, to } ); }
-	horn() { for ( const [ f, g ] of [ [ 87, 0.10 ], [ 88.2, 0.08 ], [ 131, 0.045 ], [ 174, 0.03 ] ] ) this.tone( { f, f2: f * 0.985, g, a: 0.5, d: 3.4, type: 'sawtooth', pan: 0.2 } ); }
-	gull( pan = 0 ) { for ( let i = 0; i < 4; i ++ ) for ( const [ m, g ] of [ [ 1, 0.030 ], [ 2, 0.014 ], [ 3, 0.006 ] ] ) this.tone( { f: ( 980 - i * 40 ) * m, f2: ( 640 - i * 30 ) * m, g, a: 0.05, d: 0.26, type: 'sawtooth', pan, at: i * 0.36 } ); }
-	pour() { for ( let i = 0; i < 9; i ++ ) this.burst( { f: 420 + Math.random() * 500, f2: 900, q: 2, g: 0.16, a: 0.05, d: 0.22, at: i * 0.12 } ); this.burst( { f: 1700, f2: 900, q: 0.5, g: 0.12, a: 0.5, d: 3.0, at: 0.4 } ); }
+	slap( r, k = 1 ) { if ( ! this.has( 'slap' ) ) return super.slap( r, k ); this.play( 'slap', { r, g: k } ); }
+	drip() { if ( ! this.has( 'drip' ) ) return super.drip(); this.play( 'drip' ); }
+	tick( r ) { if ( ! this.has( 'tick' ) ) return super.tick( r ); this.play( 'tick', { r } ); }
+	splash( r, k = 1 ) { if ( ! this.has( 'splash' ) ) return super.splash( r, k ); this.play( 'splash', { r, g: k } ); }
+	crash() { if ( ! this.has( 'crash' ) ) return super.crash(); this.play( 'crash' ); }
+	reel( r, s = 0.8 ) { if ( ! this.has( 'reel' ) ) return super.reel( r, s ); this.play( 'reel', { r, dur: s + 0.1, fo: 0.08 } ); }
+	turnstile( r ) { if ( ! this.has( 'turnstile' ) ) return super.turnstile( r ); this.play( 'turnstile', { r } ); }
+	bell( r, k = 1 ) { if ( ! this.has( 'bell' ) ) return super.bell( r, k ); this.play( 'bell', { r, g: k } ); }
+	horn() { if ( ! this.has( 'horn' ) ) return super.horn(); this.play( 'horn', { pan: 0.2, wet: 2 } ); }
+	gull( pan = 0 ) { if ( ! this.has( 'gull' ) ) return super.gull( pan ); this.play( 'gull', { pan, wet: 1.5 } ); }
+	pour() { if ( ! this.has( 'pour' ) ) return super.pour(); this.play( 'pour' ); }
+
 	// ---------- the motel ----------
 
-	ding( k = 1, pan = 0 ) { for ( const [ m, g, d ] of [ [ 1, 1, 1.9 ], [ 2.0, 0.35, 1.0 ], [ 3.01, 0.16, 0.6 ] ] ) this.tone( { f: 1046 * m, g: 0.10 * g * k, a: 0.002, d, pan } ); }
-	latch( r, k = 1 ) { if ( ! this.ctx ) return; const to = this.at( r ); this.burst( { f: 2300, q: 3, g: 0.7 * k, a: 0.001, d: 0.022, to } ); this.burst( { f: 880, q: 2.4, g: 0.9 * k, a: 0.001, d: 0.045, at: 0.035, to } ); this.tone( { f: 190, f2: 120, g: 0.30 * k, a: 0.001, d: 0.06, at: 0.035, to } ); }
-	slam( r, k = 1 ) { if ( ! this.ctx ) return; const to = this.at( r ); this.burst( { buf: this.brown, type: 'lowpass', f: 520, f2: 130, g: 3.4 * k, a: 0.002, d: 0.34, to } ); this.tone( { f: 92, f2: 48, g: 0.9 * k, a: 0.002, d: 0.32, to } ); this.burst( { f: 1700, q: 1.4, g: 0.5 * k, a: 0.001, d: 0.05, to } ); }
-	hinge( r, s = 1.4 ) { if ( ! this.ctx ) return; const c = this.ctx, to = this.at( r ), t = c.currentTime + 0.01, o = c.createOscillator(), b = c.createBiquadFilter(), v = c.createGain(), g = 0.5 * ( this.trim || 1 ); o.type = 'sawtooth'; o.frequency.setValueAtTime( 96, t ); o.frequency.linearRampToValueAtTime( 158, t + s * 0.45 ); o.frequency.linearRampToValueAtTime( 118, t + s ); b.type = 'bandpass'; b.Q.value = 11; b.frequency.setValueAtTime( 900, t ); b.frequency.linearRampToValueAtTime( 1500, t + s * 0.5 ); b.frequency.linearRampToValueAtTime( 1050, t + s ); v.gain.setValueAtTime( 0, t ); v.gain.linearRampToValueAtTime( g, t + 0.12 ); v.gain.linearRampToValueAtTime( g * 0.55, t + s * 0.7 ); v.gain.linearRampToValueAtTime( 0, t + s ); o.connect( b ).connect( v ).connect( to ); o.start( t ); o.stop( t + s + 0.05 ); }
-	wheel( r, s = 1 ) { if ( ! this.ctx ) return; const to = this.at( r ); this.burst( { buf: this.brown, type: 'bandpass', f: 170, q: 0.8, g: 1.5, a: s * 0.3, d: s * 0.7, to } ); for ( let i = 0; i < s * 2.2; i ++ ) this.tone( { f: 1750, f2: 2150, g: 0.09, a: 0.05, d: 0.13, type: 'triangle', at: i / 2.2, to } ); }
-	slide( s = 1.5 ) { this.burst( { buf: this.brown, type: 'bandpass', f: 300, f2: 420, q: 0.8, g: 0.34, a: 0.10, d: s } ); this.burst( { f: 1300, f2: 900, q: 1, g: 0.03, a: 0.1, d: s } ); this.tone( { f: 82, f2: 60, g: 0.26, a: 0.002, d: 0.16, at: s * 0.95 } ); }
-	motor( s = 4 ) { for ( const [ f, g ] of [ [ 41, 0.20 ], [ 82, 0.09 ], [ 123.6, 0.05 ] ] ) this.tone( { f: f * 0.8, f2: f, g, a: s * 0.3, d: s * 0.7, type: 'triangle' } ); this.burst( { buf: this.brown, type: 'lowpass', f: 240, g: 0.5, a: s * 0.2, d: s * 0.8 } ); }
-	tvOn( r, s = 5 ) { if ( ! this.ctx ) return; const to = this.at( r ); this.burst( { type: 'highpass', f: 1400, g: 0.34, a: 0.03, d: s, to } ); this.burst( { f: 2800, q: 0.7, g: 0.24, a: 0.03, d: s, to } ); this.tone( { f: 60, g: 0.25, a: 0.05, d: s, type: 'sawtooth', to } ); }
-	palm() { this.tone( { f: 74, f2: 40, g: 0.8, a: 0.002, d: 0.45 } ); this.burst( { buf: this.brown, type: 'lowpass', f: 700, g: 1.0, a: 0.002, d: 0.18 } ); this.burst( { f: 2900, q: 7, g: 0.13, a: 0.004, d: 0.4, at: 0.01 } ); }
-	snap( r ) { if ( ! this.ctx ) return; const to = this.at( r ); for ( const [ at, f, g ] of [ [ 0, 1500, 1 ], [ 0.045, 760, 0.8 ], [ 0.12, 2100, 0.4 ] ] ) this.burst( { f, q: 1.6, g: g * 0.7, a: 0.001, d: 0.06, at, to } ); this.tone( { f: 160, f2: 70, g: 0.35, a: 0.002, d: 0.09, to } ); }
-	printer() { for ( let i = 0; i < 22; i ++ ) this.burst( { f: i % 4 === 3 ? 700 : 1900, q: 5, g: 0.06, a: 0.002, d: 0.03, at: i * 0.075 } ); }
-	// the lab
-	chalk( n = 1, pan = 0 ) { for ( let i = 0; i < n; i ++ ) { const at = i * 0.17 + Math.random() * 0.03; this.burst( { f: 1900, q: 1.4, g: 0.16, a: 0.001, d: 0.02, pan, at } ); this.burst( { f: 3300 + Math.random() * 900, f2: 2600, q: 2.2, g: 0.055, a: 0.02, d: 0.10, pan, at: at + 0.02 } ); this.tone( { f: 240, f2: 190, g: 0.05, a: 0.001, d: 0.05, pan, at } ); } }
-	screech( pan = 0 ) { for ( const [ f, g ] of [ [ 2350, 0.030 ], [ 2382, 0.022 ], [ 4710, 0.010 ] ] ) this.tone( { f, f2: f * 1.22, g, a: 0.05, d: 0.42, type: 'sawtooth', pan } ); }
-	gas( on ) { if ( ! this.ctx ) return; this.jet ||= this.loop( this.white, 'highpass', 2600, 0.5, 0 ); this.jet.disconnect(); this.jet.connect( this.out ); this.to( this.jet, on ? 0.022 * on : 0, on ? 0.25 : 0.05 ); }
-	pop( pan = 0 ) { this.burst( { buf: this.brown, type: 'lowpass', f: 500, f2: 200, g: 0.9, a: 0.008, d: 0.22, pan } ); this.burst( { f: 1100, f2: 500, q: 0.7, g: 0.10, a: 0.01, d: 0.18, pan } ); }
-	tube( near = 1 ) { for ( const [ at, k ] of [ [ 0, 0.5 ], [ 0.10, 0.7 ], [ 0.31, 1 ] ] ) { this.tone( { f: 3400, g: 0.022 * near * k, a: 0.001, d: 0.09, type: 'triangle', at } ); this.burst( { f: 2100, q: 5, g: 0.07 * near * k, a: 0.001, d: 0.03, at } ); } }
-	clink( r, k = 1 ) { if ( ! this.ctx ) return; const to = this.at( r ); for ( let i = 0; i < 3; i ++ ) for ( const [ m, g ] of [ [ 1, 1 ], [ 2.32, 0.5 ], [ 3.9, 0.22 ] ] ) this.tone( { f: ( 2150 + i * 190 ) * m, g: 0.10 * g * k * ( 1 - i * 0.28 ), a: 0.001, d: 0.24 / m, at: i * 0.13 + Math.random() * 0.03, to } ); }
-	shatter( r, k = 1 ) { if ( ! this.ctx ) return; const to = this.at( r ); this.burst( { type: 'highpass', f: 2800, g: 0.8 * k, a: 0.001, d: 0.12, to } ); for ( let i = 0; i < 16; i ++ ) this.tone( { f: 2400 + Math.random() * 4200, g: 0.10 * k * Math.random(), a: 0.001, d: 0.05 + Math.random() * 0.22, at: Math.random() * 0.45, to } ); }
-	tap( r, s = 3 ) { if ( ! this.ctx ) return; const to = this.at( r ); this.burst( { f: 1500, q: 0.6, g: 0.34, a: 0.12, d: s, to } ); this.burst( { buf: this.brown, type: 'bandpass', f: 520, q: 0.8, g: 0.9, a: 0.1, d: s, to } ); }
-	clunk( r, k = 1 ) { if ( ! this.ctx ) return; const to = this.at( r ); this.tone( { f: 118, f2: 62, g: 0.7 * k, a: 0.002, d: 0.16, to } ); this.burst( { f: 520, q: 1.6, g: 0.55 * k, a: 0.001, d: 0.06, to } ); }
-	relay( pan = 0 ) { this.burst( { f: 1700, q: 3, g: 0.12, a: 0.001, d: 0.04, pan } ); this.tone( { f: 180, f2: 90, g: 0.10, d: 0.08, pan } ); }
+	ding( k = 1, pan = 0 ) { if ( ! this.has( 'ding' ) ) return super.ding( k, pan ); this.play( 'ding', { g: k, pan } ); }
+	latch( r, k = 1 ) { if ( ! this.has( 'latch' ) ) return super.latch( r, k ); this.play( 'latch', { r, g: k } ); }
+	hinge( r, s = 1.4 ) { if ( ! this.has( 'hinge' ) ) return super.hinge( r, s ); this.play( 'hinge', { r, rate: clamp( 1.6 / s, 0.8, 1.3 ) } ); }
+	wheel( r, s = 1 ) { if ( ! this.has( 'wheel' ) ) return super.wheel( r, s ); this.play( 'wheel', { r, dur: s + 0.1, fo: 0.15 } ); }
+	slide( s = 1.5 ) { if ( ! this.has( 'slide' ) ) return super.slide( s ); this.play( 'slide', { rate: clamp( 2.2 / s, 0.8, 1.5 ) } ); }
+	motor( s = 4 ) { if ( ! this.has( 'motor' ) ) return super.motor( s ); this.play( 'motor', { dur: s, fi: s * 0.25, fo: s * 0.3, wet: 0.5 } ); }
+	tvOn( r, s = 5 ) { if ( ! this.has( 'tv' ) ) return super.tvOn( r, s ); this.play( 'tv', { r, dur: s, fo: 0.3 } ); }
+
+	// ---------- the lab ----------
+
+	// chalk on the board: as much real writing as the line being drawn takes, starting on a stroke
+	chalk( n = 1, pan = 0 ) { if ( n > 1 && this.has( 'chalk_w' ) ) { const d = n * 0.17 + 0.12; this.play( 'chalk_w', { pan, off: ( f, b ) => { const on = ( CHALK[ f ] || [ 0 ] ).filter( t => t + 0.25 < b.duration ); return Math.max( 0, on[ Math.random() * on.length | 0 ] - 0.012 ); }, dur: d, fo: 0.06 } ); return; } if ( ! this.has( 'chalk' ) ) return super.chalk( n, pan ); for ( let i = 0; i < n; i ++ ) this.play( 'chalk', { pan, at: i * 0.17 + Math.random() * 0.03 } ); }
+	screech( pan = 0 ) { if ( ! this.has( 'screech' ) ) return super.screech( pan ); this.play( 'screech', { pan } ); }
+	gas( on ) { if ( ! this.ctx ) return; if ( ! this.burner ) return super.gas( on ); this.to( this.jet, on ? 0.022 * on : 0, on ? 0.25 : 0.05 ); }
+	pop( pan = 0 ) { if ( ! this.has( 'pop' ) ) return super.pop( pan ); this.play( 'pop', { pan } ); }
+	clink( r, k = 1 ) { if ( ! this.has( 'clink' ) ) return super.clink( r, k ); this.play( 'clink', { r, g: k } ); }
+	shatter( r, k = 1 ) { if ( ! this.has( 'shatter' ) ) return super.shatter( r, k ); this.play( 'shatter', { r, g: k } ); }
+	tap( r, s = 3 ) { if ( ! this.has( 'tap' ) ) return super.tap( r, s ); this.play( 'tap', { r, dur: s, fi: 0.1, fo: 0.4 } ); }
+	clunk( r, k = 1 ) { if ( ! this.has( 'clunk' ) ) return super.clunk( r, k ); this.play( 'clunk', { r, g: k } ); }
 
 }
-
-// every named sound goes through its trim
-for ( const n of [ 'breath', 'skitter', 'drop', 'static', 'relay', 'knock', 'drag', 'flood', 'lampOff', 'whisper', 'creak', 'scrape', 'cry', 'other', 'sting', 'step', 'ring', 'snap', 'printer', 'slap', 'drip', 'thump', 'tick', 'splash', 'crash', 'reel', 'turnstile', 'bell', 'horn', 'gull', 'pour', 'ding', 'latch', 'slam', 'hinge', 'wheel', 'slide', 'motor', 'tvOn', 'palm', 'chalk', 'screech', 'pop', 'tube', 'clink', 'shatter', 'tap', 'clunk' ] ) { const f = Sound.prototype[ n ]; Sound.prototype[ n ] = function ( ...a ) { this.k( n, () => f.apply( this, a ) ); }; }

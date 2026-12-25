@@ -33,6 +33,10 @@ function load( id ) {
 }
 try { load( + ( location.hash.match( /[2345]$/ )?.[ 0 ] || 1 ) ); } catch ( e ) { $( 'play' ).textContent = 'This browser cannot play the tape'; $( 'info' ).textContent = 'Row 1710 needs WebGL 2. Try a current version of Chrome, Edge, Firefox or Safari.'; throw e; }
 const snd = new Sound();
+// the tape can be played when the graphics have been measured and its recordings are in. A slow connection isn't made to wait: what is missing plays synthesized until it arrives
+const gate = { gfx: false, snd: 0, busy: false }, arm = () => { const b = $( 'play' ), ok = gate.gfx && ! gate.busy; b.disabled = ! ok; if ( ok ) b.textContent = 'Play the tape'; else if ( gate.gfx ) b.textContent = 'Loading the sound…'; };
+const hear = id => { const k = ++ gate.snd; gate.busy = true; arm(); Promise.race( [ snd.load( id ), new Promise( ok => setTimeout( ok, 9000 ) ) ] ).then( () => { if ( k === gate.snd ) { gate.busy = false; arm(); } } ); };
+hear( T.id );
 
 // ---------------------------------------------------------------- state
 
@@ -783,7 +787,9 @@ const A = { G, P, seen, wait, tween, until, say, goal, dim, place, gone, turnTo,
 	get W() { return W; }, get U() { return U; }, get T() { return T; }, get vis() { return vis; }, get ghost() { return ghost; }, get cam() { return cam; } };
 
 $( 'play' ).onclick = begin;
-const rewindTo = id => { location.hash = id > 1 ? `#tape${ id }` : ''; location.reload(); };
+const address = ( id, synth ) => ( synth ? '#synth' : '' ) + ( id > 1 ? `${ synth ? '-' : '#' }tape${ id }` : '' ), rewindTo = id => { location.hash = address( id, snd.synth ); location.reload(); };
+// the old synthesized sound against the recorded one: the choice is in the address, so it is made before anything loads
+$( 'oSynth' ).checked = snd.synth; $( 'oSynth' ).onchange = e => { location.hash = address( T.id, e.target.checked ); location.reload(); };
 // the next tape you haven't finished, or just the next one
 function after() { for ( let i = 1; i < IDS.length; i ++ ) { const n = ( T.id - 1 + i ) % IDS.length + 1; if ( ! saved.done.has( n ) ) return n; } return T.id % IDS.length + 1; }
 $( 'again' ).onclick = () => rewindTo( T.id ); $( 'next' ).onclick = () => rewindTo( after() );
@@ -817,9 +823,9 @@ function label() {
 
 }
 function setScene() { if ( T.id === 1 ) W.stool.position.set( 0.95, 0, - 77 ); label(); applyOptions(); fit(); }
-for ( const n of IDS ) $( 'pick' + n ).onclick = () => { if ( n === T.id || G.playing ) return; load( n ); setScene(); tick( 0.016 ); W.render(); };
+for ( const n of IDS ) $( 'pick' + n ).onclick = () => { if ( n === T.id || G.playing ) return; load( n ); hear( n ); setScene(); tick( 0.016 ); W.render(); };
 
 setScene();
 Promise.race( [ document.fonts?.load( '40px VT323' ) || Promise.resolve(), new Promise( r => setTimeout( r, 2500 ) ) ] ).then( () => { if ( document.fonts?.check( '40px VT323' ) ) osdFont = 'VT323, monospace'; osdKey = ''; drawOSD(); } ).catch( () => {} );
-tick( 0.016 ); W.render(); showTier( dev ? 'test mode' : 'measuring…' ); const ready = () => { $( 'play' ).disabled = false; $( 'play' ).textContent = 'Play the tape'; };
+tick( 0.016 ); W.render(); showTier( dev ? 'test mode' : 'measuring…' ); const ready = () => { gate.gfx = true; arm(); };
 if ( dev ) window.__u = { G, P, get W() { return W; }, get U() { return U; }, get vis() { return vis; }, get ghost() { return ghost; }, get two() { return two; }, get T() { return T; }, seen, A, turnTo, lens, tick, opt, rowNow, rowGoal, fit, begin, setTier: k => { auto = false; setTier( k ); }, snd, dirs, EVENTS, back, place, gone, blackout, cutaway, headlights, director, aim }, ready(); else requestAnimationFrame( t => { prev = t; $( 'play' ).textContent = 'Checking graphics…'; frame( t ); check().then( ready ); } );

@@ -99,6 +99,7 @@ Finishing all five tapes, in any order, is worth **8 points, all or nothing**. T
 
 - **Lights-on mode:** brighter, less fog, and none of the jumps. The story and the chemistry are the same.
 - **Reduced motion:** no camera sway or tape noise.
+- **Synthesized sound:** plays the tape with the first version of the sound, which was made entirely in the browser, to compare with the recordings.
 - **Graphics:** Auto measures the device when the page opens and picks a level. Ultra, High, Medium and Low can also be chosen by hand, on the title screen or from Pause.
 - The sounds that matter have captions.
 
@@ -124,6 +125,8 @@ The infrared rows follow typical band positions, not recorded spectra. The mass 
 | `lab.js` | Tape 5's lab: benches, fume hoods, chalkboard and burners |
 | `credit.js` | Which tapes are finished, and the completion code |
 | `shaders.js` | Lamp light, fog, wet asphalt and the camcorder look |
-| `audio.js` | All of the sound, made in the browser |
+| `audio.js` | The sound engine: plays the recordings, each place's echo and the mix |
+| `sounds/` | 219 short recordings (2 to 2.6 MB a tape) and `CREDITS.md`, which lists the 112 public-domain (CC0) field recordings they were cut from (`credits.html` is the same list as a page, which the game links to) |
+| `synth.js` | The first sound engine, which made every sound in the browser. It fills in for any recording that hasn't arrived, and `#synth` in the address plays a whole tape with it |
 
 There is no build step: edit a file and reload. The pages load [three.js](https://threejs.org) 0.187.0 (MIT license) from jsDelivr, so playing needs an internet connection. To try it on your own computer, serve the folder with a small web server, because browsers will not load the scripts from a double-clicked file.
