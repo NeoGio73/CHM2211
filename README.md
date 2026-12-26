@@ -10,6 +10,7 @@ Interactive lecture slides, virtual labs and games for a college-level Organic C
 | --- | --- | --- |
 | Mass spectrometry and infrared spectroscopy (McMurry, Ch. 12) | [Weigh It. Shake It. Name It.](https://neogio73.github.io/CHM2211/lectures/ch12/), with a [reading view](https://neogio73.github.io/CHM2211/lectures/ch12/?view=read) | Interactive lecture slides |
 | NMR spectroscopy (McMurry, Ch. 13) | [Flip It. Hear It. Map It.](https://neogio73.github.io/CHM2211/lectures/ch13/), with a [reading view](https://neogio73.github.io/CHM2211/lectures/ch13/?view=read) | Interactive lecture slides |
+| Conjugated dienes, Diels–Alder and UV (McMurry, Ch. 14) | [Grow the Chain. Catch the Light. See the Color.](https://neogio73.github.io/CHM2211/lectures/ch14/), with a [reading view](https://neogio73.github.io/CHM2211/lectures/ch14/?view=read) | Interactive lecture slides |
 
 How to present them, turn on phone votes and edit them: [lectures/README.md](lectures/README.md).
 

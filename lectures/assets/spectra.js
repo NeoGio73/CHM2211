@@ -23,10 +23,13 @@
       const tx = dx > 0 ? (L.x1 + p - x) / dx : dx < 0 ? (L.x0 - p - x) / dx : 9, ty = dy > 0 ? (L.y1 + p - y) / dy : dy < 0 ? (L.y0 - p - y) / dy : 9; t = Math.min(tx, ty, .46); return [x + dx * t, y + dy * t];
     };
     const ln = (a, b, c = col, k = w, e = '') => '<path d="M' + r1(a[0]) + ' ' + r1(a[1]) + 'L' + r1(b[0]) + ' ' + r1(b[1]) + '" stroke="' + c + '" stroke-width="' + k + '" stroke-linecap="round" fill="none" ' + e + '/>';
-    m.b.forEach(([i, j, n]) => {
+    m.b.forEach(([i, j, n, dir]) => {
       if ((o.hide || []).some(([p, q]) => (p === i && q === j) || (p === j && q === i))) return; const a = clip(i, j), b = clip(j, i), L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], v = [-u[1], u[0]], off = (p, d, c = 0) => [p[0] + v[0] * d + u[0] * c, p[1] + v[1] * d + u[1] * c], G = .15 * s;
       const ring = m.r.find(r => r.includes(i) && r.includes(j));
-      if (n === 1) out += ln(a, b); else if (n === 3) out += ln(a, b) + ln(off(a, G * .8), off(b, G * .8)) + ln(off(a, -G * .8), off(b, -G * .8));
+      if (n === 1 && dir) { // a wedge comes toward you, a dash goes away. Both start at the narrow end
+        const f = .115 * s, q = (t, d) => { const c = [a[0] + (b[0] - a[0]) * t + v[0] * d, a[1] + (b[1] - a[1]) * t + v[1] * d]; return r1(c[0]) + ' ' + r1(c[1]); };
+        out += dir === 1 ? '<path d="M' + q(0, 0) + 'L' + q(1, f) + 'L' + q(1, -f) + 'Z" fill="' + col + '" stroke="' + col + '" stroke-width="1.5" stroke-linejoin="round"/>' : '<path d="' + [.12, .3, .48, .66, .84, 1].map(t => 'M' + q(t, f * t) + 'L' + q(t, -f * t)).join('') + '" stroke="' + col + '" stroke-width="' + w * .85 + '" fill="none"/>';
+      } else if (n === 1) out += ln(a, b); else if (n === 3) out += ln(a, b) + ln(off(a, G * .8), off(b, G * .8)) + ln(off(a, -G * .8), off(b, -G * .8));
       else if (ring) { const c = ring.reduce((t, k) => [t[0] + pts[k][0] / ring.length, t[1] + pts[k][1] / ring.length], [0, 0]), sg = Math.sign((c[0] - a[0]) * v[0] + (c[1] - a[1]) * v[1]); out += ln(a, b) + ln(off(a, sg * G, .13 * s), off(b, sg * G, -.13 * s)); }
       else if (nb[i].length > 1 && nb[j].length > 1) { out += ln(a, b) + ln(off(a, G, .1 * s), off(b, G, -.1 * s)); }
       else out += ln(off(a, G / 2), off(b, G / 2)) + ln(off(a, -G / 2), off(b, -G / 2));
@@ -34,7 +37,7 @@
     pts.forEach(p => grow(p[0], p[1], p[0], p[1]));
     lab.forEach((L, i) => {
       if (L) { out += '<text x="' + r1(L.back ? L.x1 : L.x0) + '" y="' + r1(L.y + .36 * z) + '" font-size="' + z + '" fill="' + col + '" ' + fat + (L.back ? ' text-anchor="end"' : '') + '>' + M.pw(L.t, z) + '</text>'; grow(L.x0, L.y0, L.x1, L.y1); }
-      if (L && L.q) { const cx = L.x1 + 9, cy = L.y0 - 9; out += plus(cx, cy, z * .33); grow(cx - 14, cy - 14, cx + 14, cy + 14); }
+      if (L && L.q) { const far = c => Math.min(9e9, ...nb[i].map(j => { const [X, Y] = pts[j], dx = X - L.x, dy = Y - L.y, q = Math.max(0, Math.min(1, ((c[0] - L.x) * dx + (c[1] - L.y) * dy) / (dx * dx + dy * dy))); return Math.hypot(c[0] - L.x - q * dx, c[1] - L.y - q * dy); })), spot = [[L.x1 + 9, L.y0 - 9], [L.x, L.y0 - 15], [L.x1 + 9, L.y1 + 9]], [cx, cy] = spot.find(c => far(c) > z * .33 + 6) || spot[0]; out += plus(cx, cy, z * .33, L.q < 0); grow(cx - 14, cy - 14, cx + 14, cy + 14); }
       if (L && L.rad) { const cx = L.back ? L.x1 + 12 : L.x0 - 12; out += '<circle cx="' + r1(cx) + '" cy="' + r1(L.y) + '" r="5.5" fill="' + C.pen + '"/>'; grow(cx - 6, L.y - 6, cx + 6, L.y + 6); }
     });
     const mid = [];
@@ -51,7 +54,7 @@
     const P = o.pad ?? 8; return { svg: out, x: box[0] - P, y: box[1] - P, w: box[2] - box[0] + 2 * P, h: box[3] - box[1] + 2 * P, pts };
   }
   /* a formal charge, always circled */
-  const plus = (x, y, r = 11) => '<circle cx="' + r1(x) + '" cy="' + r1(y) + '" r="' + r1(r) + '" fill="#fff" stroke="' + C.pen + '" stroke-width="3"/><path d="M' + r1(x - r * .55) + ' ' + r1(y) + 'h' + r1(r * 1.1) + 'M' + r1(x) + ' ' + r1(y - r * .55) + 'v' + r1(r * 1.1) + '" stroke="' + C.pen + '" stroke-width="3"/>';
+  const plus = (x, y, r = 11, neg) => '<circle cx="' + r1(x) + '" cy="' + r1(y) + '" r="' + r1(r) + '" fill="#fff" stroke="' + C.pen + '" stroke-width="3"/><path d="M' + r1(x - r * .55) + ' ' + r1(y) + 'h' + r1(r * 1.1) + (neg ? '' : 'M' + r1(x) + ' ' + r1(y - r * .55) + 'v' + r1(r * 1.1)) + '" stroke="' + C.pen + '" stroke-width="3"/>';
   /* put a structure into a drawing, centered on x, y, shrunk to fit W by H when they are given */
   const at = (m, x, y, W = 1e9, H = 1e9) => { const k = Math.min(1, W / m.w, H / m.h); return '<g transform="translate(' + r1(x - k * (m.x + m.w / 2)) + ' ' + r1(y - k * (m.y + m.h / 2)) + ') scale(' + (Math.round(k * 1e3) / 1e3) + ')">' + m.svg + '</g>'; };
   const fig = (key, o = {}) => { const m = mol(key, o), W = o.W || m.w, H = o.H || m.h; return '<svg viewBox="0 0 ' + r1(W) + ' ' + r1(H) + '" role="img" aria-label="' + M.esc(o.say || 'Structure of ' + D[key].n) + '"' + (o.st ? ' style="' + o.st + '"' : '') + '>' + at(m, W / 2, H / 2, W, H) + '</svg>'; };

@@ -6,6 +6,7 @@ Web slides for Organic Chemistry 2 (CHM 2211), with live labs and anonymous in-c
 | --- | --- | --- |
 | 12. Mass Spectrometry and Infrared Spectroscopy | [Present](https://neogio73.github.io/CHM2211/lectures/ch12/) | [Read](https://neogio73.github.io/CHM2211/lectures/ch12/?view=read) |
 | 13. Nuclear Magnetic Resonance Spectroscopy | [Present](https://neogio73.github.io/CHM2211/lectures/ch13/) | [Read](https://neogio73.github.io/CHM2211/lectures/ch13/?view=read) |
+| 14. Conjugated Compounds and Ultraviolet Spectroscopy | [Present](https://neogio73.github.io/CHM2211/lectures/ch14/) | [Read](https://neogio73.github.io/CHM2211/lectures/ch14/?view=read) |
 
 Students vote at [neogio73.github.io/CHM2211/vote](https://neogio73.github.io/CHM2211/vote/).
 
@@ -13,7 +14,7 @@ Students vote at [neogio73.github.io/CHM2211/vote](https://neogio73.github.io/CH
 
 - **Move:** a clicker, the arrow keys, or Page Up and Page Down. Next reveals one step at a time.
 - **Colors:** white slides are for notes, bright blue slides are votes, dark blue slides are live labs.
-- **The line across the top** shows where you are. Lines point up for the first half of a chapter (mass spectrometry, or ¹H NMR) and down for the second half (infrared, or ¹³C NMR).
+- **The line across the top** shows where you are. Lines point up for the first half of a chapter (mass spectrometry, ¹H NMR, or diene reactions) and down for the second half (infrared, ¹³C NMR, or ultraviolet light).
 - **Votes:** the split stays hidden until you press Next or Show results. Press Vote again after students talk to a neighbor, and both votes are shown together. Without phones, press Count hands.
 - **Class code:** opening the slides makes a new code, so every class starts from zero votes. Refreshing the page keeps the code. If the slides stay open between two classes, choose **Voting setup**, then **New class code**.
 - **Notes** opens a second window with teaching notes and answers. **Print** gives one slide to a page, with room to write.
@@ -37,7 +38,7 @@ A random ID made by the phone and a number from 1 to 4. No name, email, account 
 
 ## Editing the slides
 
-Each chapter is built from its own file, `source/ch12.js` or `source/ch13.js`. After an edit, run `node lectures/source/build.js`. Structures come from `source/molecules.py` (RDKit), which checks each one against its formula and mass.
+Each chapter is built from its own file, `source/ch12.js`, `source/ch13.js` or `source/ch14.js`. After an edit, run `node lectures/source/build.js`. Structures come from `source/molecules.py` (RDKit), which checks each one against its formula and mass. The 3D shapes in Chapter 14 come from `source/path14.py`.
 
 ## Where the pictures and numbers come from
 
@@ -56,10 +57,19 @@ Each chapter is built from its own file, `source/ch12.js` or `source/ch13.js`. A
 - **The noise lab** adds random noise to a ringing signal and does a real Fourier transform.
 - **Mass spectra in the case files** follow electron-impact spectra listed by PubChem for methyl propanoate, 2-butanol and 1,3-dimethylbenzene. The one for ethyl 4-methylbenzoate shows the peaks expected from its structure. **Infrared spectra** are drawn from typical band positions.
 
+### Chapter 14
+
+- **The Diels–Alder path** of 1,3-butadiene and ethylene is the reaction path (intrinsic reaction coordinate) from the author's [Computed Mechanism Animations](https://github.com/NeoGio73/mechanism-animations) (doi:10.5281/zenodo.24798890, CC BY 4.0), computed with M06-2X/ma-def2-SVP in toluene. Every fifth frame is used. Energies start from the separated reactants. Coupled-cluster theory puts the top of the hill higher, near 97 kJ/mol.
+- **The turn of 1,3-butadiene** and the **π orbital energies** were computed with B3LYP/6-31G*, from the author's Organic Chemistry Live Figures. The orbital shapes are Hückel orbitals, computed in the page.
+- **The two flasks** use a small rate model. It is set to reproduce the textbook's 71:29 at 0 °C and 85:15 at 40 °C. The barrier for going back, 100 kJ/mol, is an assumed value, so the times are approximate.
+- **Endo, exo and the anthracene product** are force-field shapes (MMFF94s).
+- **Wavelengths** are the textbook's. Ethylene, near 170 nm, is a literature value. Ultraviolet spectra are drawn from the peak positions and are not recorded spectra.
+- **Colors** are computed from published absorption bands, daylight and the 1931 color matching functions, as in the author's handout "Color from π bonds". The rubber lab is a drawing, not a simulation.
+
 ## Accessibility
 
 Built to WCAG 2.1 Level AA. See [the accessibility page](https://neogio73.github.io/CHM2211/lectures/accessibility.html) for what was tested and what was not.
 
 ## Credits
 
-Follows the order and terms of Chapters 12 and 13 of John McMurry, *Organic Chemistry: A Tenth Edition* (OpenStax), free at <https://openstax.org/details/books/organic-chemistry>. The text, drawings and simulations here are original. Colors follow Daytona State College's published brand colors. This is the instructor's own course material, not an official college publication. Fonts: Open Sans, Archivo and Noto Sans Math (SIL Open Font License). QR codes: qrcode-generator by Kazuhiko Arase (MIT License).
+Follows the order and terms of Chapters 12, 13 and 14 of John McMurry, *Organic Chemistry: A Tenth Edition* (OpenStax), free at <https://openstax.org/details/books/organic-chemistry>. The text, drawings and simulations here are original. Colors follow Daytona State College's published brand colors. This is the instructor's own course material, not an official college publication. Fonts: Open Sans, Archivo and Noto Sans Math (SIL Open Font License). QR codes: qrcode-generator by Kazuhiko Arase (MIT License).

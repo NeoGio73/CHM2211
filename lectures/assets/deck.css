@@ -285,3 +285,7 @@ i.mz{font-style:italic}
 #wrap td{white-space:nowrap}
 .pair{display:grid;grid-template-columns:21rem minmax(0,1fr);gap:2rem;align-items:center}
 @media screen and (max-width:640px){.read h2,.read h3{overflow-wrap:anywhere}.read .pair{grid-template-columns:minmax(0,1fr)}.read .pair figure{max-width:20rem}.read #wrap td{white-space:normal}}
+/* chapter 14 */
+.card1 .cardpic{flex:none;width:34rem;margin-right:4rem}.card1 .cardpic svg{display:block;width:100%;height:15rem}
+@media screen and (max-width:640px){.read .card1{flex-direction:column;gap:1.6rem}.read .card1 .cardpic{margin:0}}
+.sus.sc svg{height:15rem}.sus.sc b{font-size:2.7rem}
