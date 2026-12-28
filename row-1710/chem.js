@@ -37,7 +37,7 @@ const PROTONS = [
 const QUESTIONS = {
 	oh: {
 		reading: 'Infrared, 4000 to 2300 cm⁻¹',
-		q: 'Five rows dimmed together, from 3300 down to 2500 cm⁻¹. No edges, just one wide, slow dark. Which bond absorbs like that?',
+		q: 'Five rows went dark together, from 3300 down to 2500 cm⁻¹, and the row at 3500 dimmed halfway. No edges, just one wide, slow dark. Which bond absorbs like that?',
 		options: [
 			{ t: 'O–H of an alcohol', no: 'Also broad, but an alcohol’s O–H is centered near 3350 cm⁻¹ and is over by about 3200 cm⁻¹. This dark runs all the way to 2500 cm⁻¹.' },
 			{ t: 'C–H of an alkane', no: 'C–H stretches sit between 2850 and 2960 cm⁻¹ and they are narrow. They would dim one row, not five.' },
