@@ -71,3 +71,11 @@ As at the bench, the page does not say whether a choice was right: what the stud
 Pointing at anything on the bench shows its name, and a section under the bench pictures and describes each piece of glassware and equipment, without saying where it goes.
 
 The fume hood is the model "Dm3-004-08" by foxart3d, used under CC BY 4.0.
+
+## License
+
+Code and content in this repository are released under the [MIT License](LICENSE), with these exceptions:
+
+- Third-party assets keep their own licenses; they are redistributed here only as part of the built labs, slides and games. These are the models inside the Exam 1 Unknown and the Grignard Prelab (BlendKit models, Mixall's Laboratories pack from the Unity Asset Store, and two models used under CC BY 4.0: the fume hood "Dm3-004-08" by foxart3d and the desk figure by DJ_Nugget), along with the Unity engine's own files in each `Build` folder; the fonts in `lectures/assets/fonts/` (SIL Open Font License, with each license file beside them) and the slides' QR code library (qrcode-generator by Kazuhiko Arase, MIT License); the copy of three.js in `row-1710/lib/three/` (MIT License, with its license file beside it); and the 112 recordings behind Row 1710's sound, which are in the public domain (CC0) and are listed in [row-1710/sounds/CREDITS.md](row-1710/sounds/CREDITS.md).
+- Spectra and other data values belong to their cited sources and keep their terms: the NIST Chemistry WebBook, nmrshiftdb2, the Human Metabolome Database and SDBS for the Exam 1 Unknown, and SDBS as listed by ChemicalBook for Row 1710. The mass spectrum of benzyl acetate in Row 1710's Tape 5 uses the main peaks of MassBank record MSBNK-Fac_Eng_Univ_Tokyo-JP006899, which is licensed CC BY-NC-SA. The MIT License covers the code and text written for these pages.
+- The lecture slides and the Molecule Lab follow John McMurry, *Organic Chemistry: A Tenth Edition*, © OpenStax (Rice University), licensed under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) (access for free at https://openstax.org/details/books/organic-chemistry). The slides take the book's order and terms, and their text, drawings and simulations were written new. The Molecule Lab's examples come from the book's Table 3.1 and keep the book's terms. These pages are not affiliated with or endorsed by OpenStax.
